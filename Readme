@@ -1,0 +1,4 @@
+Bạn gửi tệp CSV lên đây, mình sẽ:
+1. Đọc tiêu đề cột và vài dòng dữ liệu để kiểm tra có khớp với cấu hình không.
+2. Chạy python3 run_fsm.py --input <tệp.csv>.
+3. Tóm tắt số đoạn dữ liệu và các cảnh báo tìm được, chẳng hạn “Bỏ bước” hoặc “Sai thứ tự”.
