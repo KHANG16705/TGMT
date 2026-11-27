@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "input_fields": {
+    "video_id": "video_id",
+    "start_time": "start_s",
+    "end_time": "end_s",
+    "time_unit": "seconds",
+    "action": "action",
+    "confidence": null,
+    "quality": "visibility"
+  },
+  "actions": {
+    "labels": [
+      "background",
+      "rubbing_hands",
+      "donning_gloves",
+      "wiping_wound",
+      "disposing_materials",
+      "placing_gauze",
+      "taping",
+      "doffing_gloves"
+    ],
+    "ignored": [
+      "background"
+    ],
+    "auxiliary": [
+      "disposing_materials"
+    ]
+  },
+  "workflow": {
+    "steps": [
+      {
+        "id": "S1",
+        "action": "rubbing_hands"
+      },
+      {
+        "id": "S2",
+        "action": "donning_gloves"
+      },
+      {
+        "id": "S3",
+        "action": "wiping_wound"
+      },
+      {
+        "id": "S4",
+        "action": "placing_gauze"
+      },
+      {
+        "id": "S5",
+        "action": "taping"
+      },
+      {
+        "id": "S6",
+        "action": "doffing_gloves"
+      }
+    ]
+  },
+  "alert_types": {
+    "skipped_step": "Bỏ bước",
+    "wrong_order": "Sai thứ tự",
+    "step_timeout": "Quá thời gian",
+    "insufficient_observation": "Không đủ quan sát"
+  },
+  "wrong_order_pairs": [
+    {
+      "observed_action": "placing_gauze",
+      "expected_action": "wiping_wound"
+    }
+  ],
+  "observation": {
+    "confidence_threshold_by_action": {},
+    "insufficient_quality_values": [],
+    "numeric_quality_minimum": null,
+    "pause_timeout_during_insufficient_observation": true
+  },
+  "timeouts": {
+    "seconds_by_action": {}
+  },
+  "error_codes": {
+    "E01": {
+      "category": "skipped_step",
+      "description": "Bỏ qua sát khuẩn tay trước khi đeo găng"
+    },
+    "E02": {
+      "category": "skipped_step",
+      "description": "Bỏ đeo găng; có trường hợp tay trần cầm nhíp"
+    },
+    "E04": {
+      "category": "wrong_order",
+      "description": "Đặt gạc trước khi lau vết thương"
+    },
+    "E05": {
+      "category": null,
+      "description": "Dùng tay trần lấy hoặc đặt gạc trực tiếp",
+      "requires_object_interaction_input": true
+    }
+  },
+  "input_file": "actions.csv"
+}
