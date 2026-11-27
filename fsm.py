@@ -56,6 +56,9 @@ class FSMConfig:
     numeric_quality_minimum: float | None = None
     timeout_seconds_by_action: Mapping[str, float] = field(default_factory=dict)
     pause_timeout_during_insufficient_observation: bool = True
+    tolerated_actions_by_expected_action: Mapping[str, frozenset[str]] = field(
+        default_factory=dict
+    )
 
     def __post_init__(self) -> None:
         if not self.steps:
@@ -99,6 +102,34 @@ class FSMConfig:
                 + ", ".join(sorted(unknown_pairs))
             )
 
+        unknown_expected_actions = (
+            set(self.tolerated_actions_by_expected_action) - set(self.steps)
+        )
+        if unknown_expected_actions:
+            raise ValueError(
+                "tolerated_actions_by_expected_action keys must refer to steps; "
+                "unknown: " + ", ".join(sorted(unknown_expected_actions))
+            )
+        known_actions = set(self.steps) | set(self.ignored_actions) | set(
+            self.auxiliary_actions
+        )
+        for expected_action, tolerated_actions in (
+            self.tolerated_actions_by_expected_action.items()
+        ):
+            if any(
+                not isinstance(action, str) or not action
+                for action in tolerated_actions
+            ):
+                raise ValueError(
+                    f"Tolerated actions for {expected_action!r} must be non-empty strings."
+                )
+            unknown_actions = set(tolerated_actions) - known_actions
+            if unknown_actions:
+                raise ValueError(
+                    f"Tolerated actions for {expected_action!r} are not declared: "
+                    + ", ".join(sorted(unknown_actions))
+                )
+
 
 def load_config(path: str | Path | None = None) -> FSMConfig:
     """Load the FSM rules from a JSON file. Defaults to sibling fsm_config.json."""
@@ -134,6 +165,25 @@ def load_config(path: str | Path | None = None) -> FSMConfig:
             "Each wrong_order_pairs item must define observed_action and expected_action."
         ) from exc
 
+    tolerated_raw = workflow.get("tolerated_actions_by_expected_action", {})
+    if not isinstance(tolerated_raw, dict):
+        raise ValueError(
+            "workflow.tolerated_actions_by_expected_action must be an object."
+        )
+    tolerated_actions: dict[str, frozenset[str]] = {}
+    for expected_action, labels in tolerated_raw.items():
+        if (
+            not isinstance(expected_action, str)
+            or not expected_action
+            or not isinstance(labels, list)
+            or any(not isinstance(label, str) or not label for label in labels)
+        ):
+            raise ValueError(
+                "Each tolerated action rule must map a workflow action to an "
+                "array of non-empty action labels."
+            )
+        tolerated_actions[expected_action] = frozenset(labels)
+
     try:
         return FSMConfig(
             steps=steps,
@@ -141,6 +191,7 @@ def load_config(path: str | Path | None = None) -> FSMConfig:
             ignored_actions=frozenset(actions.get("ignored", [])),
             auxiliary_actions=frozenset(actions.get("auxiliary", [])),
             wrong_order_pairs=wrong_order_pairs,
+            tolerated_actions_by_expected_action=tolerated_actions,
             confidence_threshold_by_action=observation.get(
                 "confidence_threshold_by_action", {}
             ),
@@ -225,9 +276,12 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
       observed action, preventing repeated alerts for the same jump.
     - A configured wrong-order pair emits ``Sai thứ tự`` and leaves the
       expected step unchanged, allowing a later correct attempt to advance.
-    - An action from an earlier step after progression emits ``Sai thứ tự``.
+    - An action from an earlier step after progression emits ``Sai thứ tự``,
+      unless the current sequence is uncertain or the action is tolerated in
+      the expected state.
     - Insufficient quality/confidence emits one alert per contiguous uncertain
-      run and does not advance the workflow.
+      run and does not advance the workflow. A later clear action re-syncs the
+      sequence without asserting a skip across that uncertain interval.
     - A timeout emits once per activation of the expected step. Time spent in
       insufficient-observation segments is paused by default.
 
@@ -257,6 +311,7 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
         paused_seconds = 0.0
         timed_out_for_activation = False
         in_uncertain_run = False
+        sequence_uncertain = False
         last_observation_status = "unknown"
 
         def check_timeout(at_s: float) -> None:
@@ -280,6 +335,11 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 timed_out_for_activation = True
 
         for _, start_s, end_s, action, confidence, quality in rows:
+            # Once all required steps have been seen, later labels cannot create
+            # workflow or observation alerts for this video.
+            if next_step_index >= len(config.steps):
+                break
+
             sufficient, observation_status = _observation_check(
                 action, confidence, quality, config
             )
@@ -290,6 +350,7 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
             last_observation_status = observation_status
 
             if not sufficient:
+                sequence_uncertain = True
                 if not in_uncertain_run:
                     alerts.append(
                         (
@@ -308,15 +369,22 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
 
             if action in config.ignored_actions or action in config.auxiliary_actions:
                 continue
+
+            # Some labels can be valid side actions only in a particular state.
+            # For this workflow, hand rubbing may occur while awaiting glove
+            # removal; it must not be mistaken for the first workflow step.
+            expected_action = config.steps[next_step_index]
+            if action in config.tolerated_actions_by_expected_action.get(
+                expected_action, frozenset()
+            ):
+                continue
+
             if action not in action_index:
                 raise ValueError(
                     f"Action {action!r} in video {video_id!r} is not configured "
-                    "as a workflow step, ignored action, or auxiliary action."
+                    "as a workflow step, ignored action, auxiliary action, or "
+                    "state-tolerated action."
                 )
-
-            # Do not create sequence alerts for actions after workflow completion.
-            if next_step_index >= len(config.steps):
-                continue
 
             observed_index = action_index[action]
             if observed_index == next_step_index:
@@ -324,11 +392,30 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 step_entered_at = end_s
                 paused_seconds = 0.0
                 timed_out_for_activation = False
+                sequence_uncertain = False
                 continue
 
-            expected_action = config.steps[next_step_index]
+            # An uncertain interval may have hidden the expected step. Re-sync
+            # to a later clearly observed action without declaring a skip or an
+            # order violation based on incomplete evidence.
+            if sequence_uncertain:
+                if observed_index > next_step_index:
+                    next_step_index = observed_index + 1
+                    step_entered_at = end_s
+                    paused_seconds = 0.0
+                    timed_out_for_activation = False
+                    sequence_uncertain = False
+                continue
+
             if (action, expected_action) in wrong_order_pairs:
-                alerts.append((config.alert_types["wrong_order"], start_s, observation_status, video_id))
+                alerts.append(
+                    (
+                        config.alert_types["wrong_order"],
+                        start_s,
+                        observation_status,
+                        video_id,
+                    )
+                )
                 continue
 
             if observed_index > next_step_index:

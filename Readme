@@ -1,4 +1,42 @@
-Bạn gửi tệp CSV lên đây, mình sẽ:
-1. Đọc tiêu đề cột và vài dòng dữ liệu để kiểm tra có khớp với cấu hình không.
-2. Chạy python3 run_fsm.py --input <tệp.csv>.
-3. Tóm tắt số đoạn dữ liệu và các cảnh báo tìm được, chẳng hạn “Bỏ bước” hoặc “Sai thứ tự”.
+# FSM quy trình
+
+Mô-đun `fsm.py` xử lý các đoạn hành động theo thứ tự quy trình. Luật và nhãn
+cảnh báo được đọc từ `fsm_config.json`; module không phụ thuộc giao diện.
+
+## Chạy với CSV
+
+Đặt các tệp trong cùng thư mục hoặc truyền đường dẫn đầy đủ:
+
+```bash
+python3 run_fsm.py --input actions.csv
+```
+
+Nếu CSV nằm trong thư mục xử lý dữ liệu:
+
+```bash
+python3 run_fsm.py --input "XULI/actions.csv"
+```
+
+Đầu vào cần các cột được khai báo tại `input_fields` trong cấu hình: mã video,
+thời điểm bắt đầu/kết thúc tính bằng giây, nhãn `action` và `quality`.
+`confidence` hiện chưa có cột và chưa có ngưỡng được nhóm cung cấp.
+
+## Luật quan sát hiện tại
+
+- Giá trị `partial` được cấu hình là quan sát chưa đủ. FSM phát cảnh báo
+  “Không đủ quan sát”, không dùng đoạn đó để kết luận bỏ bước hoặc sai thứ tự.
+- Sau một khoảng chưa đủ quan sát, FSM đồng bộ lại ở hành động rõ tiếp theo và
+  không suy diễn lỗi cho khoảng bị khuất.
+- Khi đang chờ `doffing_gloves`, nhãn `rubbing_hands` được bỏ qua vì nhãn này
+  cũng có thể xuất hiện ở giai đoạn cuối quy trình.
+- Chưa đặt ngưỡng confidence hoặc thời gian vì chưa có giá trị được xác nhận.
+
+## Giới hạn dữ liệu
+
+Đầu vào sáu trường chỉ mô tả nhãn hành động và chất lượng quan sát. Vì vậy FSM
+chưa thể nhận diện E05 (tay trần chạm/lấy/đặt gạc); cần bổ sung dự đoán tương tác
+giữa bàn tay và gạc. `errors.csv` là nhãn chuẩn để đối chiếu, không phải dữ liệu
+đầu vào khi chạy FSM.
+
+Thời điểm của cảnh báo theo hành động là `start_s` của đoạn dự đoán. Đây là thời
+điểm bắt đầu đoạn, có thể khác mốc phát hiện sớm nhất ghi trong `errors.csv`.
