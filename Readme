@@ -40,3 +40,25 @@ giữa bàn tay và gạc. `errors.csv` là nhãn chuẩn để đối chiếu, 
 
 Thời điểm của cảnh báo theo hành động là `start_s` của đoạn dự đoán. Đây là thời
 điểm bắt đầu đoạn, có thể khác mốc phát hiện sớm nhất ghi trong `errors.csv`.
+
+## Giao diện Streamlit
+
+Cài các thư viện và mở giao diện:
+
+```bash
+python3 -m pip install -r requirements.txt
+streamlit run app.py
+```
+
+`app_config.json` tập trung đường dẫn CSV nhãn thủ công, `predictions.csv`,
+thư mục video và ánh xạ tùy chọn từ `video_id` sang tên file video. Nếu đường
+dẫn chưa có tệp, có thể tải CSV hoặc video lên ngay trong giao diện. Repo hiện
+không kèm `predictions.csv` hay video mẫu.
+
+Chọn nguồn CSV và `video_id` ở thanh bên. Thanh thời gian điều khiển vị trí
+được đánh dấu trên timeline. Nhật ký cảnh báo có bộ lọc và nút tải xuống CSV.
+Ngưỡng thời gian để trống nếu chưa được xác nhận; nút áp dụng chỉ dùng cho phiên
+hiện tại, còn nút lưu mới ghi vào `fsm_config.json`.
+
+Giao diện lấy ánh xạ cột từ `fsm_config.json` và gọi `run_fsm_with_trace()`.
+Hàm `run_fsm()` hiện tại vẫn giữ nguyên đầu vào và đầu ra để CLI cũ tiếp tục dùng.

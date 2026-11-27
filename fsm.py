@@ -4,8 +4,10 @@ The module has no UI or third-party dependencies. Workflow labels and all
 thresholds are supplied through ``FSMConfig`` so the transition engine does
 not hard-code project-specific actions.
 
-The function returns alerts as:
+``run_fsm`` returns alerts as:
     (alert_type, time_seconds, observation_status, video_id)
+
+``run_fsm_with_trace`` also returns the state before and after each segment.
 
 ``wrong_order_pairs`` contains pairs of ``(observed_action, expected_action)``.
 For example, placing gauze before wound wiping is represented as
@@ -22,6 +24,22 @@ from typing import Iterable, Mapping, TypeAlias
 
 Segment: TypeAlias = tuple[str, float, float, str, float | None, str | float | None]
 Alert: TypeAlias = tuple[str, float, str, str]
+
+
+@dataclass(frozen=True)
+class FSMTrace:
+    """Observed FSM state around one input segment."""
+
+    video_id: str
+    start_s: float
+    end_s: float
+    action: str
+    expected_action_before: str | None
+    expected_action_after: str | None
+    observation_status: str
+    sufficient_observation: bool
+    sequence_uncertain: bool
+
 
 ALERT_TYPE_KEYS = (
     "skipped_step",
@@ -267,8 +285,10 @@ def _validate_segment(raw: Segment) -> Segment:
     return video_id, float(start_s), float(end_s), action, confidence, quality
 
 
-def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> list[Alert]:
-    """Process action segments independently per video and return alerts.
+def _process_fsm(
+    segments: Iterable[Segment], config: FSMConfig | None = None
+) -> tuple[list[Alert], list[FSMTrace]]:
+    """Process action segments independently and record their state trace.
 
     Behavior:
     - A sufficiently observed expected action advances the ordered workflow.
@@ -298,6 +318,7 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
         grouped.setdefault(video_id, []).append(segment)
 
     alerts: list[Alert] = []
+    traces: list[FSMTrace] = []
     action_index = {action: index for index, action in enumerate(config.steps)}
     wrong_order_pairs = set(config.wrong_order_pairs)
 
@@ -334,11 +355,40 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 )
                 timed_out_for_activation = True
 
+        def record_trace(
+            start_s: float,
+            end_s: float,
+            action: str,
+            expected_before: str | None,
+            observation_status: str,
+            sufficient: bool,
+        ) -> None:
+            expected_after = (
+                config.steps[next_step_index]
+                if next_step_index < len(config.steps)
+                else None
+            )
+            traces.append(
+                FSMTrace(
+                    video_id=video_id,
+                    start_s=start_s,
+                    end_s=end_s,
+                    action=action,
+                    expected_action_before=expected_before,
+                    expected_action_after=expected_after,
+                    observation_status=observation_status,
+                    sufficient_observation=sufficient,
+                    sequence_uncertain=sequence_uncertain,
+                )
+            )
+
         for _, start_s, end_s, action, confidence, quality in rows:
             # Once all required steps have been seen, later labels cannot create
             # workflow or observation alerts for this video.
             if next_step_index >= len(config.steps):
                 break
+
+            expected_before = config.steps[next_step_index]
 
             sufficient, observation_status = _observation_check(
                 action, confidence, quality, config
@@ -363,11 +413,27 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 in_uncertain_run = True
                 if config.pause_timeout_during_insufficient_observation:
                     paused_seconds += end_s - start_s
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             in_uncertain_run = False
 
             if action in config.ignored_actions or action in config.auxiliary_actions:
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             # Some labels can be valid side actions only in a particular state.
@@ -377,6 +443,14 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
             if action in config.tolerated_actions_by_expected_action.get(
                 expected_action, frozenset()
             ):
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             if action not in action_index:
@@ -393,6 +467,14 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 paused_seconds = 0.0
                 timed_out_for_activation = False
                 sequence_uncertain = False
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             # An uncertain interval may have hidden the expected step. Re-sync
@@ -405,6 +487,14 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                     paused_seconds = 0.0
                     timed_out_for_activation = False
                     sequence_uncertain = False
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             if (action, expected_action) in wrong_order_pairs:
@@ -416,6 +506,14 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                         video_id,
                     )
                 )
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             if observed_index > next_step_index:
@@ -426,11 +524,40 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
                 step_entered_at = end_s
                 paused_seconds = 0.0
                 timed_out_for_activation = False
+                record_trace(
+                    start_s,
+                    end_s,
+                    action,
+                    expected_before,
+                    observation_status,
+                    sufficient,
+                )
                 continue
 
             alerts.append((config.alert_types["wrong_order"], start_s, observation_status, video_id))
+            record_trace(
+                start_s,
+                end_s,
+                action,
+                expected_before,
+                observation_status,
+                sufficient,
+            )
 
         if rows:
             check_timeout(max(row[2] for row in rows))
 
-    return sorted(alerts, key=lambda alert: (alert[3], alert[1], alert[0]))
+    return sorted(alerts, key=lambda alert: (alert[3], alert[1], alert[0])), traces
+
+
+def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> list[Alert]:
+    """Process action segments and return alerts (existing API)."""
+    alerts, _ = _process_fsm(segments, config)
+    return alerts
+
+
+def run_fsm_with_trace(
+    segments: Iterable[Segment], config: FSMConfig | None = None
+) -> tuple[list[Alert], list[FSMTrace]]:
+    """Return FSM alerts and a per-segment state trace for interactive views."""
+    return _process_fsm(segments, config)

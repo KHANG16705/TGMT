@@ -1,0 +1,13 @@
+{
+  "data_sources": {
+    "Nhãn thủ công": {
+      "path": "../../../Downloads/Gán nhãn YOLO /actions.csv"
+    },
+    "predictions.csv": {
+      "path": "predictions.csv"
+    }
+  },
+  "video_directory": "../../../Downloads/Gán nhãn YOLO /videos",
+  "video_files_by_id": {},
+  "video_extensions": [".mp4", ".mov", ".avi", ".mkv", ".webm"]
+}
