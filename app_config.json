@@ -1,6 +1,15 @@
 {
   "data_sources": {
-    "Nhãn thủ công": {
+    "Nhãn thủ công — P01 Khang": {
+      "path": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/actions.csv"
+    },
+    "Nhãn thủ công — P02 Huy": {
+      "path": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/actions.csv"
+    },
+    "Nhãn thủ công — P03 Mạnh": {
+      "path": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/actions.csv"
+    },
+    "Nhãn thủ công — Bộ cũ": {
       "path": "../../../Downloads/Gán nhãn YOLO /actions.csv"
     },
     "predictions.csv": {

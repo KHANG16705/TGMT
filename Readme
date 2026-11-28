@@ -55,6 +55,11 @@ thư mục video và ánh xạ tùy chọn từ `video_id` sang tên file video.
 dẫn chưa có tệp, có thể tải CSV hoặc video lên ngay trong giao diện. Repo hiện
 không kèm `predictions.csv` hay video mẫu.
 
+Ba bộ CSV mới của P01 Khang, P02 Huy và P03 Mạnh đã được khai báo thành ba
+nguồn riêng trong `app_config.json`. Các `actions.csv` này khớp ánh xạ cột và
+nhãn action hiện tại; `errors.csv` không phải đầu vào chạy FSM. Bộ lỗi mới có
+E03 và E08 nhưng luật/mốc thời gian cho các mã này chưa được thêm vào FSM.
+
 Chọn nguồn CSV và `video_id` ở thanh bên. Thanh thời gian điều khiển vị trí
 được đánh dấu trên timeline. Nhật ký cảnh báo có bộ lọc và nút tải xuống CSV.
 Ngưỡng thời gian để trống nếu chưa được xác nhận; nút áp dụng chỉ dùng cho phiên
