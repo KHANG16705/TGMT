@@ -1,21 +1,27 @@
 {
-  "data_sources": {
-    "Nhãn thủ công — P01 Khang": {
-      "path": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/actions.csv"
+  "datasets": {
+    "P01 Khang": {
+      "actions_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/actions.csv",
+      "errors_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/errors.csv",
+      "metadata_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/metadata.csv"
     },
-    "Nhãn thủ công — P02 Huy": {
-      "path": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/actions.csv"
+    "P02 Huy": {
+      "actions_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/actions.csv",
+      "errors_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/errors.csv",
+      "metadata_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/metadata.csv"
     },
-    "Nhãn thủ công — P03 Mạnh": {
-      "path": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/actions.csv"
+    "P03 Mạnh": {
+      "actions_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/actions.csv",
+      "errors_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/errors.csv",
+      "metadata_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/metadata.csv"
     },
-    "Nhãn thủ công — Bộ cũ": {
-      "path": "../../../Downloads/Gán nhãn YOLO /actions.csv"
-    },
-    "predictions.csv": {
-      "path": "predictions.csv"
+    "Bộ cũ": {
+      "actions_csv": "../../../Downloads/Gán nhãn YOLO /actions.csv",
+      "errors_csv": "../../../Downloads/Gán nhãn YOLO /errors.csv",
+      "metadata_csv": "../../../Downloads/Gán nhãn YOLO /metadata.csv"
     }
   },
+  "predictions_csv": "predictions.csv",
   "video_directory": "../../../Downloads/Gán nhãn YOLO /videos",
   "video_files_by_id": {},
   "video_extensions": [".mp4", ".mov", ".avi", ".mkv", ".webm"]

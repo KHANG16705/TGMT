@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import math
+import re
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -112,6 +114,106 @@ def _load_segments(
         segments.append((video_id, start_s, end_s, action, confidence, quality))
 
     return frame, segments
+
+
+def _read_sidecar_csv(path_value: str | None) -> tuple[pd.DataFrame | None, Path | None]:
+    if not path_value:
+        return None, None
+    path = _resolve_path(path_value)
+    if not path.is_file():
+        return None, path
+    try:
+        return pd.read_csv(path, encoding="utf-8-sig"), path
+    except Exception as exc:
+        raise ValueError(f"Không đọc được tệp phụ {path.name}: {exc}") from exc
+
+
+def _original_video_name(metadata_row: pd.Series | None) -> str | None:
+    if metadata_row is None:
+        return None
+    for column in ("video_filename", "video_file", "video_name", "filename", "source_video"):
+        if column in metadata_row.index and pd.notna(metadata_row[column]):
+            value = str(metadata_row[column]).strip()
+            if value:
+                return value
+
+    notes = metadata_row.get("notes")
+    if pd.isna(notes) or not str(notes).strip():
+        return None
+    match = re.search(
+        r"(?i)\b(video_[\w-]+(?:\.[\w-]+)*\.(?:mp4|mov|avi|mkv|webm)(?:\.(?:mp4|mov|avi|mkv|webm))?)\b",
+        str(notes),
+    )
+    return match.group(1) if match else None
+
+
+def _metadata_lookup(frame: pd.DataFrame | None) -> dict[str, pd.Series]:
+    if frame is None or "video_id" not in frame.columns:
+        return {}
+    return {
+        str(row["video_id"]).strip(): row
+        for _, row in frame.iterrows()
+        if pd.notna(row["video_id"])
+    }
+
+
+def _optional_float(value: Any) -> float | None:
+    if value is None or pd.isna(value) or str(value).strip() == "":
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _ground_truth_comparison(
+    ground_truth: pd.DataFrame,
+    video_alerts: list[tuple[str, float, str, str]],
+    config: FSMConfig,
+    raw_config: dict[str, Any],
+) -> pd.DataFrame:
+    result = ground_truth.copy()
+    configured_codes = raw_config.get("error_codes", {})
+    expected_labels: list[str] = []
+    statuses: list[str] = []
+    matched_times: list[float | None] = []
+
+    for _, error in result.iterrows():
+        code = str(error.get("error_type", "")).strip()
+        rule = configured_codes.get(code)
+        category = rule.get("category") if isinstance(rule, dict) else None
+        expected_label = config.alert_types.get(category) if category else None
+        expected_labels.append(expected_label or "Chưa cấu hình")
+
+        if expected_label is None:
+            statuses.append("Chưa có luật FSM cho mã này")
+            matched_times.append(None)
+            continue
+
+        start_s = _optional_float(error.get("event_start"))
+        end_s = _optional_float(error.get("event_end"))
+        if start_s is None or end_s is None:
+            statuses.append("Thiếu mốc sự kiện để đối chiếu")
+            matched_times.append(None)
+            continue
+
+        matches = [
+            alert
+            for alert in video_alerts
+            if alert[0] == expected_label and start_s <= alert[1] <= end_s
+        ]
+        if matches:
+            statuses.append("Có cảnh báo cùng loại trong khoảng lỗi")
+            matched_times.append(matches[0][1])
+        else:
+            statuses.append("Chưa thấy cảnh báo cùng loại trong khoảng lỗi")
+            matched_times.append(None)
+
+    result["Cảnh báo FSM cần có"] = expected_labels
+    result["Đối chiếu"] = statuses
+    result["Thời điểm cảnh báo khớp (giây)"] = matched_times
+    return result
 
 
 def _apply_timeout_settings(
@@ -233,7 +335,7 @@ def _state_at_time(
 
 
 def _find_video(
-    video_id: str, app_config: dict[str, Any]
+    video_id: str, app_config: dict[str, Any], original_video_name: str | None = None
 ) -> Path | None:
     mapped_path = app_config.get("video_files_by_id", {}).get(video_id)
     if mapped_path:
@@ -245,6 +347,10 @@ def _find_video(
     if not directory_value:
         return None
     directory = _resolve_path(directory_value)
+    if original_video_name:
+        candidate = directory / Path(original_video_name).name
+        if candidate.is_file():
+            return candidate
     for extension in app_config.get("video_extensions", []):
         candidate = directory / f"{video_id}{extension}"
         if candidate.is_file():
@@ -258,6 +364,7 @@ def _timeline(
     selected_time: float,
     alert_rows: list[tuple[str, float, str, str]],
     fields: dict[str, str | None],
+    ground_truth: pd.DataFrame | None,
 ) -> go.Figure:
     video_frame = frame[frame[fields["video_id"]].astype(str).str.strip() == video_id]
     figure = go.Figure()
@@ -290,7 +397,7 @@ def _timeline(
                 x=[row[1] for row in video_alerts],
                 y=["Cảnh báo"] * len(video_alerts),
                 mode="markers",
-                marker={"symbol": "x", "size": 11},
+                marker={"symbol": "x", "size": 11, "color": "#d9485f"},
                 name="Cảnh báo",
                 text=[row[0] for row in video_alerts],
                 customdata=[[row[2]] for row in video_alerts],
@@ -298,13 +405,58 @@ def _timeline(
             )
         )
 
+    if ground_truth is not None:
+        for _, error in ground_truth.iterrows():
+            event_start = _optional_float(error.get("event_start"))
+            event_end = _optional_float(error.get("event_end"))
+            error_code = str(error.get("error_type", "Lỗi chuẩn"))
+            related_objects = str(error.get("related_objects", ""))
+            visibility = str(error.get("visibility", ""))
+            if event_start is not None and event_end is not None and event_end >= event_start:
+                figure.add_trace(
+                    go.Bar(
+                        x=[event_end - event_start],
+                        y=["Khoảng lỗi chuẩn"],
+                        base=[event_start],
+                        orientation="h",
+                        marker_color="#e6a23c",
+                        name="Khoảng lỗi chuẩn",
+                        showlegend=not any(
+                            trace.name == "Khoảng lỗi chuẩn" for trace in figure.data
+                        ),
+                        hovertext=[
+                            f"Mã lỗi chuẩn: {error_code}<br>"
+                            f"Từ {event_start:.1f}s đến {event_end:.1f}s<br>"
+                            f"Đối tượng: {related_objects}<br>Quan sát: {visibility}"
+                        ],
+                        hovertemplate="%{hovertext}<extra></extra>",
+                    )
+                )
+
+            earliest = _optional_float(error.get("earliest_detectable_time"))
+            if earliest is not None:
+                figure.add_trace(
+                    go.Scatter(
+                        x=[earliest],
+                        y=["Mốc phát hiện chuẩn"],
+                        mode="markers",
+                        marker={"symbol": "diamond", "size": 10, "color": "#e6a23c"},
+                        name="Mốc phát hiện chuẩn",
+                        showlegend=not any(
+                            trace.name == "Mốc phát hiện chuẩn" for trace in figure.data
+                        ),
+                        text=[error_code],
+                        hovertemplate="Đáp án %{text}<br>Có thể phát hiện từ %{x:.1f}s<extra></extra>",
+                    )
+                )
+
     figure.add_vline(x=selected_time, line_dash="dash", line_color="#d9485f")
     figure.update_layout(
         title=f"Timeline hành động · {video_id}",
         xaxis_title="Thời gian (giây)",
         yaxis_title="Action",
         barmode="overlay",
-        height=430,
+        height=500,
         margin={"l": 20, "r": 20, "t": 55, "b": 35},
     )
     figure.update_xaxes(rangemode="tozero")
@@ -325,19 +477,25 @@ except (OSError, ValueError, json.JSONDecodeError) as exc:
 active_timeouts = _apply_timeout_settings(base_config, raw_config)
 runtime_config = replace(base_config, timeout_seconds_by_action=active_timeouts)
 
-sources = app_config.get("data_sources", {})
-if not isinstance(sources, dict) or not sources:
-    st.error("app_config.json cần khai báo data_sources.")
+datasets = app_config.get("datasets", {})
+if not isinstance(datasets, dict) or not datasets:
+    st.error("app_config.json cần khai báo datasets.")
     st.stop()
 
 with st.sidebar:
     st.header("Dữ liệu")
-    source_name = st.selectbox("Nguồn dự đoán", list(sources))
-    source_config = sources[source_name]
-    configured_csv = _resolve_path(source_config.get("path", ""))
+    dataset_name = st.selectbox("Bộ đáp án chuẩn và metadata", list(datasets))
+    dataset_config = datasets[dataset_name]
+    action_source = st.selectbox(
+        "Nguồn action đưa vào FSM", ["Nhãn thủ công", "predictions.csv"]
+    )
+    if action_source == "Nhãn thủ công":
+        configured_csv = _resolve_path(dataset_config.get("actions_csv", ""))
+    else:
+        configured_csv = _resolve_path(app_config.get("predictions_csv", "predictions.csv"))
     st.caption(f"Đường dẫn cấu hình: `{configured_csv}`")
     uploaded_csv = st.file_uploader(
-        "Tải CSV khác nếu cần", type=["csv"], key=f"csv_upload_{source_name}"
+        "Tải CSV khác nếu cần", type=["csv"], key=f"csv_upload_{action_source}_{dataset_name}"
     )
 
 if uploaded_csv is not None:
@@ -357,8 +515,12 @@ st.caption(f"Đang đọc: {csv_description}")
 try:
     frame, segments = _load_segments(csv_bytes, raw_config)
     alerts, trace = run_fsm_with_trace(segments, runtime_config)
+    metadata_frame, metadata_path = _read_sidecar_csv(
+        dataset_config.get("metadata_csv")
+    )
+    errors_frame, errors_path = _read_sidecar_csv(dataset_config.get("errors_csv"))
 except (ValueError, KeyError, TypeError) as exc:
-    st.error(f"Không thể xử lý CSV: {exc}")
+    st.error(f"Không thể đọc dữ liệu của bộ {dataset_name}: {exc}")
     st.stop()
 
 video_column = raw_config["input_fields"]["video_id"]
@@ -367,11 +529,47 @@ if not video_ids:
     st.warning("CSV không có video_id hợp lệ.")
     st.stop()
 
+metadata_by_video = _metadata_lookup(metadata_frame)
+metadata_video_names = {
+    video_id: _original_video_name(row)
+    for video_id, row in metadata_by_video.items()
+}
+metadata_name_counts = Counter(
+    name for name in metadata_video_names.values() if name
+)
+
+def _video_option(video_id: str) -> str:
+    name = metadata_video_names.get(video_id)
+    return f"{video_id} · {name}" if name else video_id
+
+
 with st.sidebar:
-    selected_video_id = st.selectbox("Video ID", video_ids)
+    selected_video_id = st.selectbox(
+        "Video ID", video_ids, format_func=_video_option
+    )
 
 video_frame = frame[frame[video_column].astype(str).str.strip() == selected_video_id]
 fields = _mapping_from_config(raw_config)
+metadata_row = metadata_by_video.get(selected_video_id)
+original_video_name = metadata_video_names.get(selected_video_id)
+if metadata_frame is None:
+    st.info(f"Không tìm thấy metadata.csv cho bộ {dataset_name}.")
+elif metadata_row is None:
+    st.info(f"metadata.csv không có thông tin cho video {selected_video_id}.")
+
+if errors_frame is not None and "video_id" in errors_frame.columns:
+    matching_errors = errors_frame[
+        errors_frame["video_id"].astype(str).str.strip() == selected_video_id
+    ].copy()
+    if metadata_frame is not None and metadata_row is None:
+        ground_truth = None
+    elif metadata_frame is None and matching_errors.empty:
+        ground_truth = None
+    else:
+        ground_truth = matching_errors
+else:
+    ground_truth = None
+
 maximum_time = float(pd.to_numeric(video_frame[fields["end_time"]], errors="coerce").max())
 maximum_time = max(0.0, maximum_time)
 if maximum_time > 0:
@@ -391,18 +589,42 @@ trace_status, next_step, observation_detail = _state_at_time(
 )
 video_alerts = [row for row in alerts if row[3] == selected_video_id]
 
-status_col, step_col, alert_col = st.columns(3)
+ground_truth_count = len(ground_truth) if ground_truth is not None else 0
+status_col, step_col, alert_col, truth_col = st.columns(4)
 status_col.metric("Trạng thái FSM", trace_status)
 step_col.metric("Bước hiện tại / kế tiếp", next_step)
 alert_col.metric("Số cảnh báo video này", len(video_alerts))
+truth_col.metric("Số lỗi trong đáp án chuẩn", ground_truth_count if ground_truth is not None else "—")
 st.caption(f"Quan sát tại thời điểm chọn: {observation_detail}")
 
-video_path = _find_video(selected_video_id, app_config)
+if original_video_name:
+    st.caption(f"Tên video trong metadata: `{original_video_name}`")
+
+with st.expander("Thông tin video trong metadata.csv", expanded=False):
+    if metadata_row is None:
+        st.info("Không có metadata cho video đang chọn.")
+    else:
+        st.dataframe(
+            pd.DataFrame([metadata_row]), use_container_width=True, hide_index=True
+        )
+
+unique_video_name = (
+    original_video_name
+    if original_video_name and metadata_name_counts[original_video_name] == 1
+    else None
+)
+video_path = _find_video(selected_video_id, app_config, unique_video_name)
+if original_video_name and unique_video_name is None:
+    st.caption(
+        "Tên file gốc bị lặp trong metadata; để tránh mở nhầm video, hãy tải video lên "
+        "hoặc khai báo đường dẫn riêng trong video_files_by_id."
+    )
 left, right = st.columns([1, 1.5])
 with left:
     st.subheader("Video")
+    video_title = original_video_name or selected_video_id
     uploaded_video = st.file_uploader(
-        "Tải video để xem (nếu chưa có trong thư mục cấu hình)",
+        f"Tải video để xem ({video_title}) nếu chưa có trong thư mục cấu hình",
         type=[extension.lstrip(".") for extension in app_config.get("video_extensions", [])],
         key=f"video_upload_{selected_video_id}",
     )
@@ -413,7 +635,7 @@ with left:
     else:
         configured_video_dir = app_config.get("video_directory", "")
         st.info(
-            f"Chưa tìm thấy video có tên `{selected_video_id}` trong "
+            f"Chưa tìm thấy video `{video_title}` trong "
             f"`{_resolve_path(configured_video_dir) if configured_video_dir else 'thư mục chưa cấu hình'}`. "
             "Có thể tải video lên tại đây."
         )
@@ -421,20 +643,72 @@ with left:
 with right:
     st.subheader("Timeline hành động")
     st.plotly_chart(
-        _timeline(frame, selected_video_id, selected_time, alerts, fields),
+        _timeline(frame, selected_video_id, selected_time, alerts, fields, ground_truth),
         use_container_width=True,
     )
 
-st.subheader("Cảnh báo của video đang chọn")
-alert_frame = pd.DataFrame(
-    video_alerts,
-    columns=["Loại cảnh báo", "Thời điểm (giây)", "Trạng thái quan sát", "video_id"],
-)
-if alert_frame.empty:
-    st.success("Không có cảnh báo cho video này.")
-else:
-    alert_frame["Thời điểm (giây)"] = alert_frame["Thời điểm (giây)"].map(lambda value: round(value, 1))
-    st.dataframe(alert_frame, use_container_width=True, hide_index=True)
+st.subheader("Đối chiếu cảnh báo FSM với đáp án chuẩn")
+st.caption("errors.csv là nhãn chuẩn để đối chiếu; FSM chỉ xử lý action CSV.")
+fsm_column, answer_column = st.columns(2)
+
+with fsm_column:
+    st.markdown("**Cảnh báo FSM**")
+    alert_frame = pd.DataFrame(
+        video_alerts,
+        columns=["Loại cảnh báo", "Thời điểm (giây)", "Trạng thái quan sát", "video_id"],
+    )
+    if alert_frame.empty:
+        st.success("FSM không phát cảnh báo cho video này.")
+    else:
+        alert_frame["Thời điểm (giây)"] = alert_frame["Thời điểm (giây)"].map(
+            lambda value: round(value, 1)
+        )
+        st.dataframe(alert_frame, use_container_width=True, hide_index=True)
+
+with answer_column:
+    st.markdown("**Đáp án chuẩn trong errors.csv**")
+    st.caption(
+        "Đánh dấu khớp khi loại cảnh báo đúng với luật cấu hình và thời điểm nằm trong event_start–event_end."
+    )
+    if errors_frame is None:
+        st.warning(
+            f"Không tìm thấy errors.csv tại `{errors_path}`."
+            if errors_path
+            else "Bộ dữ liệu chưa khai báo errors.csv."
+        )
+    elif "video_id" not in errors_frame.columns or "error_type" not in errors_frame.columns:
+        st.warning("errors.csv cần có cột video_id và error_type để hiển thị đáp án.")
+    elif ground_truth is None:
+        st.warning("Không có đáp án chuẩn cho video_id này trong bộ dữ liệu đã chọn.")
+    elif ground_truth.empty:
+        st.success("errors.csv không ghi nhận lỗi cho video này.")
+    else:
+        unsupported_codes = []
+        error_code_config = raw_config.get("error_codes", {})
+        for error_code in ground_truth["error_type"].dropna().astype(str).unique():
+            rule = error_code_config.get(error_code)
+            if not isinstance(rule, dict) or not rule.get("category"):
+                unsupported_codes.append(error_code)
+        if unsupported_codes:
+            st.warning(
+                "Chưa có luật FSM riêng cho mã: "
+                + ", ".join(sorted(unsupported_codes))
+                + ". Các mã vẫn được giữ làm đáp án chuẩn để đối chiếu."
+            )
+
+        ground_truth_display = _ground_truth_comparison(
+            ground_truth, video_alerts, base_config, raw_config
+        ).rename(
+            columns={
+                "error_type": "Mã lỗi",
+                "event_start": "Bắt đầu (giây)",
+                "event_end": "Kết thúc (giây)",
+                "earliest_detectable_time": "Có thể phát hiện từ (giây)",
+                "related_objects": "Đối tượng liên quan",
+                "visibility": "Quan sát",
+            }
+        )
+        st.dataframe(ground_truth_display, use_container_width=True, hide_index=True)
 
 st.subheader("Nhật ký cảnh báo")
 log_frame = pd.DataFrame(

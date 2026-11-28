@@ -50,15 +50,18 @@ python3 -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-`app_config.json` tập trung đường dẫn CSV nhãn thủ công, `predictions.csv`,
-thư mục video và ánh xạ tùy chọn từ `video_id` sang tên file video. Nếu đường
-dẫn chưa có tệp, có thể tải CSV hoặc video lên ngay trong giao diện. Repo hiện
+`app_config.json` tập trung các bộ dữ liệu tham chiếu (mỗi bộ gồm
+`actions.csv`, `errors.csv`, `metadata.csv`), đường dẫn `predictions.csv`, thư
+mục video và ánh xạ tùy chọn từ `video_id` sang tên file video. Nếu đường dẫn
+CSV hoặc video chưa có tệp, có thể tải tệp lên ngay trong giao diện. Repo hiện
 không kèm `predictions.csv` hay video mẫu.
 
-Ba bộ CSV mới của P01 Khang, P02 Huy và P03 Mạnh đã được khai báo thành ba
-nguồn riêng trong `app_config.json`. Các `actions.csv` này khớp ánh xạ cột và
-nhãn action hiện tại; `errors.csv` không phải đầu vào chạy FSM. Bộ lỗi mới có
-E03 và E08 nhưng luật/mốc thời gian cho các mã này chưa được thêm vào FSM.
+Ba bộ CSV của P01 Khang, P02 Huy và P03 Mạnh đã được khai báo trong
+`app_config.json`. Chọn bộ tham chiếu, sau đó chọn action đầu vào là nhãn thủ
+công hoặc `predictions.csv`. Giao diện hiển thị đáp án `errors.csv` riêng bên
+cạnh cảnh báo FSM, đồng thời lấy tên/thông tin video từ `metadata.csv`.
+`errors.csv` không được đưa vào FSM. Các mã E03/E08 chưa có luật riêng trong
+`fsm_config.json`; giao diện vẫn hiển thị chúng như đáp án chuẩn.
 
 Chọn nguồn CSV và `video_id` ở thanh bên. Thanh thời gian điều khiển vị trí
 được đánh dấu trên timeline. Nhật ký cảnh báo có bộ lọc và nút tải xuống CSV.
@@ -67,3 +70,7 @@ hiện tại, còn nút lưu mới ghi vào `fsm_config.json`.
 
 Giao diện lấy ánh xạ cột từ `fsm_config.json` và gọi `run_fsm_with_trace()`.
 Hàm `run_fsm()` hiện tại vẫn giữ nguyên đầu vào và đầu ra để CLI cũ tiếp tục dùng.
+Metadata hiển thị theo `video_id`; tên video gốc được trích từ `notes` khi có.
+Đáp án chuẩn và cảnh báo FSM được trình bày riêng. Đối chiếu sơ bộ dùng loại cảnh
+báo trong `error_codes` và khoảng `event_start`–`event_end`; mã chưa cấu hình sẽ
+được đánh dấu “Chưa có luật FSM”, không bị suy diễn thành đúng/sai.
