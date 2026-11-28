@@ -60,10 +60,13 @@ def _download_csv_url(url: str) -> bytes:
     return content
 
 
-def _mapping_from_config(raw_config: dict[str, Any]) -> dict[str, str | None]:
-    fields = raw_config.get("input_fields")
-    if not isinstance(fields, dict):
+def _mapping_from_config(
+    raw_config: dict[str, Any], field_overrides: dict[str, str | None] | None = None
+) -> dict[str, str | None]:
+    configured_fields = raw_config.get("input_fields")
+    if not isinstance(configured_fields, dict):
         raise ValueError("fsm_config.json cần có input_fields dạng object.")
+    fields = {**configured_fields, **(field_overrides or {})}
 
     required = ("video_id", "start_time", "end_time", "action", "quality")
     missing = [key for key in required if not isinstance(fields.get(key), str) or not fields[key]]
@@ -94,7 +97,9 @@ def _parse_number(value: Any, column: str, row_number: int, optional: bool = Fal
 
 
 def _load_segments(
-    csv_bytes: bytes, raw_config: dict[str, Any]
+    csv_bytes: bytes,
+    raw_config: dict[str, Any],
+    field_overrides: dict[str, str | None] | None = None,
 ) -> tuple[pd.DataFrame, list[tuple[str, float, float, str, float | None, str | float | None]]]:
     try:
         frame = pd.read_csv(io.BytesIO(csv_bytes), encoding="utf-8-sig")
@@ -103,7 +108,7 @@ def _load_segments(
     if frame.empty:
         raise ValueError("CSV không có dòng dữ liệu.")
 
-    fields = _mapping_from_config(raw_config)
+    fields = _mapping_from_config(raw_config, field_overrides)
     mapped_columns = [name for name in fields.values() if name is not None]
     missing_columns = sorted(set(mapped_columns) - set(frame.columns))
     if missing_columns:
@@ -512,6 +517,16 @@ with st.sidebar:
     action_source = st.selectbox(
         "Nguồn action đưa vào FSM", ["Nhãn thủ công", "predictions.csv"]
     )
+    if action_source == "predictions.csv" and not runtime_config.confidence_threshold_by_action:
+        st.caption("Cột confidence được đọc, nhưng chưa có ngưỡng cấu hình nên chưa lọc cảnh báo.")
+    field_overrides = (
+        app_config.get("prediction_input_fields", {})
+        if action_source == "predictions.csv"
+        else None
+    )
+    if field_overrides is not None and not isinstance(field_overrides, dict):
+        st.error("prediction_input_fields trong app_config.json phải là object.")
+        st.stop()
     if action_source == "Nhãn thủ công":
         configured_csv = _resolve_path(dataset_config.get("actions_csv", ""))
     else:
@@ -570,7 +585,8 @@ else:
 
 st.caption(f"Đang đọc: {csv_description}")
 try:
-    frame, segments = _load_segments(csv_bytes, raw_config)
+    fields = _mapping_from_config(raw_config, field_overrides)
+    frame, segments = _load_segments(csv_bytes, raw_config, field_overrides)
     alerts, trace = run_fsm_with_trace(segments, runtime_config)
     metadata_frame, metadata_path = _read_sidecar_csv(
         dataset_config.get("metadata_csv")
@@ -580,13 +596,18 @@ except (ValueError, KeyError, TypeError) as exc:
     st.error(f"Không thể đọc dữ liệu của bộ {dataset_name}: {exc}")
     st.stop()
 
-video_column = raw_config["input_fields"]["video_id"]
+video_column = fields["video_id"]
+metadata_by_video = _metadata_lookup(metadata_frame)
 video_ids = sorted(frame[video_column].dropna().astype(str).str.strip().unique())
+if action_source == "predictions.csv" and metadata_by_video:
+    video_ids = [video_id for video_id in video_ids if video_id in metadata_by_video]
 if not video_ids:
-    st.warning("CSV không có video_id hợp lệ.")
+    st.warning(
+        "Không có video_id trong CSV khớp với bộ đáp án chuẩn/metadata đang chọn. "
+        "Hãy chọn đúng bộ P01/P02/P03."
+    )
     st.stop()
 
-metadata_by_video = _metadata_lookup(metadata_frame)
 metadata_video_names = {
     video_id: _original_video_name(row)
     for video_id, row in metadata_by_video.items()
@@ -606,7 +627,6 @@ with st.sidebar:
     )
 
 video_frame = frame[frame[video_column].astype(str).str.strip() == selected_video_id]
-fields = _mapping_from_config(raw_config)
 metadata_row = metadata_by_video.get(selected_video_id)
 original_video_name = metadata_video_names.get(selected_video_id)
 if metadata_frame is None:

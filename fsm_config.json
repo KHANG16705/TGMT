@@ -75,7 +75,8 @@
   "observation": {
     "confidence_threshold_by_action": {},
     "insufficient_quality_values": [
-      "partial"
+      "partial",
+      "uncertain"
     ],
     "numeric_quality_minimum": null,
     "pause_timeout_during_insufficient_observation": true

@@ -75,3 +75,8 @@ Metadata hiển thị theo `video_id`; tên video gốc được trích từ `no
 Đáp án chuẩn và cảnh báo FSM được trình bày riêng. Đối chiếu sơ bộ dùng loại cảnh
 báo trong `error_codes` và khoảng `event_start`–`event_end`; mã chưa cấu hình sẽ
 được đánh dấu “Chưa có luật FSM”, không bị suy diễn thành đúng/sai.
+
+`predictions.csv` dùng ánh xạ cột riêng trong `app_config.json` vì file này có
+`quality`/`confidence`, còn nhãn thủ công dùng `visibility`. Giá trị chất lượng
+`uncertain` được coi là chưa đủ quan sát. Cột confidence được đọc, nhưng chưa
+có ngưỡng theo action nên chưa ảnh hưởng quyết định FSM.
