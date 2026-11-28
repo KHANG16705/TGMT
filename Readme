@@ -53,8 +53,9 @@ streamlit run app.py
 `app_config.json` tập trung các bộ dữ liệu tham chiếu (mỗi bộ gồm
 `actions.csv`, `errors.csv`, `metadata.csv`), đường dẫn `predictions.csv`, thư
 mục video và ánh xạ tùy chọn từ `video_id` sang tên file video. Nếu đường dẫn
-CSV hoặc video chưa có tệp, có thể tải tệp lên ngay trong giao diện. Repo hiện
-không kèm `predictions.csv` hay video mẫu.
+CSV hoặc video chưa có tệp, giao diện cho dùng file cấu hình, tải `.csv` lên,
+hoặc dán URL HTTP/HTTPS tải CSV trực tiếp. Repo hiện không kèm `predictions.csv`
+hay video mẫu.
 
 Ba bộ CSV của P01 Khang, P02 Huy và P03 Mạnh đã được khai báo trong
 `app_config.json`. Chọn bộ tham chiếu, sau đó chọn action đầu vào là nhãn thủ

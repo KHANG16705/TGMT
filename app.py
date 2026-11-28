@@ -10,6 +10,8 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -21,6 +23,7 @@ from fsm import FSMConfig, FSMTrace, run_fsm_with_trace, load_config
 PROJECT_DIR = Path(__file__).resolve().parent
 FSM_CONFIG_PATH = PROJECT_DIR / "fsm_config.json"
 APP_CONFIG_PATH = PROJECT_DIR / "app_config.json"
+MAX_REMOTE_CSV_BYTES = 50 * 1024 * 1024
 
 st.set_page_config(page_title="FSM quy trình", page_icon="🔎", layout="wide")
 
@@ -36,6 +39,25 @@ def _read_json(path: Path) -> dict[str, Any]:
 def _resolve_path(value: str) -> Path:
     path = Path(value).expanduser()
     return path.resolve() if path.is_absolute() else (PROJECT_DIR / path).resolve()
+
+
+def _download_csv_url(url: str) -> bytes:
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("Dán URL tải trực tiếp bắt đầu bằng http:// hoặc https://.")
+
+    request = Request(url.strip(), headers={"User-Agent": "TGMT-FSM/1.0"})
+    try:
+        with urlopen(request, timeout=25) as response:
+            content = response.read(MAX_REMOTE_CSV_BYTES + 1)
+    except Exception as exc:
+        raise ValueError(f"Không tải được CSV từ link: {exc}") from exc
+
+    if len(content) > MAX_REMOTE_CSV_BYTES:
+        raise ValueError("CSV từ link vượt giới hạn 50 MB.")
+    if not content:
+        raise ValueError("Link tải về tệp rỗng.")
+    return content
 
 
 def _mapping_from_config(raw_config: dict[str, Any]) -> dict[str, str | None]:
@@ -493,23 +515,57 @@ with st.sidebar:
         configured_csv = _resolve_path(dataset_config.get("actions_csv", ""))
     else:
         configured_csv = _resolve_path(app_config.get("predictions_csv", "predictions.csv"))
-    st.caption(f"Đường dẫn cấu hình: `{configured_csv}`")
-    uploaded_csv = st.file_uploader(
-        "Tải CSV khác nếu cần", type=["csv"], key=f"csv_upload_{action_source}_{dataset_name}"
+    csv_input_mode = st.selectbox(
+        "Cách nạp CSV",
+        ["Theo đường dẫn cấu hình", "Tải tệp .csv lên", "Dán link CSV"],
     )
+    st.caption(f"Đường dẫn cấu hình: `{configured_csv}`")
+    uploaded_csv = None
+    csv_url = ""
+    load_url_clicked = False
+    if csv_input_mode == "Tải tệp .csv lên":
+        uploaded_csv = st.file_uploader(
+            "Chọn tệp CSV", type=["csv"], key=f"csv_upload_{action_source}_{dataset_name}"
+        )
+    elif csv_input_mode == "Dán link CSV":
+        st.caption("Dùng link tải trực tiếp HTTP/HTTPS có quyền truy cập.")
+        with st.form(f"csv_url_form_{action_source}_{dataset_name}"):
+            csv_url = st.text_input("Link CSV", placeholder="https://.../actions.csv")
+            load_url_clicked = st.form_submit_button("Tải CSV từ link")
 
-if uploaded_csv is not None:
+if csv_input_mode == "Theo đường dẫn cấu hình":
+    if configured_csv.is_file():
+        csv_bytes = configured_csv.read_bytes()
+        csv_description = str(configured_csv)
+    else:
+        st.sidebar.warning(f"Chưa tìm thấy tệp: {configured_csv}")
+        st.info("Tải tệp CSV lên hoặc dán link CSV ở thanh bên để tiếp tục.")
+        st.stop()
+elif csv_input_mode == "Tải tệp .csv lên":
+    if uploaded_csv is None:
+        st.info("Chọn tệp `.csv` ở thanh bên để tiếp tục.")
+        st.stop()
     csv_bytes = uploaded_csv.getvalue()
     csv_description = uploaded_csv.name
-elif configured_csv.is_file():
-    csv_bytes = configured_csv.read_bytes()
-    csv_description = str(configured_csv)
 else:
-    st.sidebar.warning(f"Chưa tìm thấy tệp: {configured_csv}")
-    st.info(
-        "Tải CSV lên ở thanh bên để tiếp tục hoặc sửa đường dẫn trong app_config.json."
-    )
-    st.stop()
+    url_payload_key = f"remote_csv_{action_source}_{dataset_name}"
+    if load_url_clicked:
+        try:
+            downloaded_bytes = _download_csv_url(csv_url)
+        except ValueError as exc:
+            st.sidebar.error(str(exc))
+            st.stop()
+        st.session_state[url_payload_key] = {
+            "url": csv_url.strip(),
+            "content": downloaded_bytes,
+        }
+
+    url_payload = st.session_state.get(url_payload_key)
+    if not csv_url.strip() or not url_payload or url_payload.get("url") != csv_url.strip():
+        st.info("Dán link CSV tải trực tiếp rồi bấm **Tải CSV từ link**.")
+        st.stop()
+    csv_bytes = url_payload["content"]
+    csv_description = csv_url.strip()
 
 st.caption(f"Đang đọc: {csv_description}")
 try:
