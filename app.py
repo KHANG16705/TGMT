@@ -508,6 +508,7 @@ with st.sidebar:
     st.header("Dữ liệu")
     dataset_name = st.selectbox("Bộ đáp án chuẩn và metadata", list(datasets))
     dataset_config = datasets[dataset_name]
+    st.caption("Khi dùng predictions.csv, chọn bộ tham chiếu có cùng video_id.")
     action_source = st.selectbox(
         "Nguồn action đưa vào FSM", ["Nhãn thủ công", "predictions.csv"]
     )
@@ -617,12 +618,18 @@ if errors_frame is not None and "video_id" in errors_frame.columns:
     matching_errors = errors_frame[
         errors_frame["video_id"].astype(str).str.strip() == selected_video_id
     ].copy()
-    if metadata_frame is not None and metadata_row is None:
-        ground_truth = None
-    elif metadata_frame is None and matching_errors.empty:
-        ground_truth = None
-    else:
+    if not matching_errors.empty:
+        # errors.csv is the authoritative answer key. Show its rows even if
+        # the metadata file is incomplete or does not contain this video_id.
         ground_truth = matching_errors
+    elif metadata_row is not None:
+        # These files list only clips with errors. A metadata match plus no
+        # errors.csv row means the selected clip is labeled as error-free.
+        ground_truth = matching_errors
+    else:
+        # Without either an error row or a metadata match, this reference set
+        # cannot establish a ground-truth answer for the selected prediction.
+        ground_truth = None
 else:
     ground_truth = None
 
@@ -735,7 +742,10 @@ with answer_column:
     elif "video_id" not in errors_frame.columns or "error_type" not in errors_frame.columns:
         st.warning("errors.csv cần có cột video_id và error_type để hiển thị đáp án.")
     elif ground_truth is None:
-        st.warning("Không có đáp án chuẩn cho video_id này trong bộ dữ liệu đã chọn.")
+        st.warning(
+            "video_id này không có trong errors.csv hoặc metadata.csv của bộ tham chiếu. "
+            "Hãy chọn đúng bộ P01/P02/P03 tương ứng với CSV action đang dùng."
+        )
     elif ground_truth.empty:
         st.success("errors.csv không ghi nhận lỗi cho video này.")
     else:
