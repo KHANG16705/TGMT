@@ -1,0 +1,7 @@
+video_id,participant_id,session_id,scenario_id,take_id,camera_view,fps,duration,setup_id,actual_errors,usable,notes
+P01_NORMAL_T01,P01,SES01,NORMAL,T01,top_oblique,30,163.4,SET01,none,TRUE,File video_5; làm đủ S1-S6; đeo găng hơi lâu (54s); bệnh nhân phụ giữ gạc ở S5; cuối S6 tắt máy ngay khi đang xoa tay
+P01_NORMAL_T02,P01,SES01,NORMAL,T02,top_oblique,30,174.0,SET01,none,TRUE,File video_6; làm đúng; ở S4 chỉnh gạc 2 lần bằng nhíp và tay trái đeo găng; đeo găng S2 lâu (84s); cuối S6 thiếu 5s chờ
+P01_E01_T01,P01,SES01,E01,T01,top_oblique,30,112.2,SET01,E01,TRUE,File video_1; bỏ S1 vào đeo găng ngay ở 6s; lưu ý cuối S3 (1p10s) người diễn bỏ bông bẩn vào hộp sạch bên phải thay vì khay rác trái
+P01_E02_T01,P01,SES01,E02,T01,top_oblique,30,53.5,SET01,E02,TRUE,File video_2; bỏ đeo găng S2; tay trần cầm nhíp ở S3 và S4; không chạm gạc trực tiếp; ở S6 không có găng để tháo
+P01_E04_T01,P01,SES01,E04,T01,top_oblique,30,118.8,SET01,E04,TRUE,File video_3; đặt gạc trước khi lau (44s-56s) rồi nhấc gạc cất lại hộp phải; sau đó lau S3 rồi đặt lại gạc lần 2
+P01_E05_T01,P01,SES01,E05,T01,top_oblique,30,65.5,SET01,E02;E05,TRUE,File video_4; bỏ đeo găng S2; dùng nhíp lau S3; ở S4 (26s-29s) dùng tay trần lấy và đặt gạc trực tiếp; S6 không có găng để tháo

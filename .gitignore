@@ -1,0 +1,38 @@
+# Python & môi trường ảo
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Tệp hệ điều hành & trình soạn thảo
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Video, tệp nén dữ liệu lớn và tệp tạm
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.avi
+*.mkv
+*.webm
+*.zip
+*.tmp
+*.temp
+*.bak
+*.log
+tmp/
+temp/
+
+# Thư mục huấn luyện/chạy cục bộ của ứng dụng YOLO & video mẫu
+runs/
+data/
+weights_cache/
+sample_videos/

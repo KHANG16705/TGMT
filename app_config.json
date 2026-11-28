@@ -1,27 +1,31 @@
 {
+  "models": {
+    "yolo_weights": "models/yolo11/best.pt",
+    "yolo_feature_schema": "models/yolo11/feature_schema.json",
+    "mstcn_dir": "models/mstcn",
+    "sample_hz": 5.0,
+    "yolo_confidence": 0.35,
+    "yolo_nms_iou": 0.45
+  },
   "datasets": {
-    "P01 Khang": {
-      "actions_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/actions.csv",
-      "errors_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/errors.csv",
-      "metadata_csv": "../../../Downloads/File CSV /P01_Khang_18clips_CSV/metadata.csv"
+    "P01 + P02 (36 clip chuẩn)": {
+      "actions_csv": "mstcn/labels/actions.csv",
+      "errors_csv": "mstcn/labels/errors.csv",
+      "metadata_csv": "mstcn/labels/metadata.csv"
     },
-    "P02 Huy": {
-      "actions_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/actions.csv",
-      "errors_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/errors.csv",
-      "metadata_csv": "../../../Downloads/File CSV /P02_Huy_18clips_CSV/metadata.csv"
+    "Bộ mẫu 6 clip (rõ hoàn toàn)": {
+      "actions_csv": "actions.csv",
+      "errors_csv": "errors.csv",
+      "metadata_csv": "metadata.csv"
     },
-    "P03 Mạnh": {
-      "actions_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/actions.csv",
-      "errors_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/errors.csv",
-      "metadata_csv": "../../../Downloads/File CSV /P03_Manh_18clips_CSV/metadata.csv"
-    },
-    "Bộ cũ": {
-      "actions_csv": "../../../Downloads/Gán nhãn YOLO /actions.csv",
-      "errors_csv": "../../../Downloads/Gán nhãn YOLO /errors.csv",
-      "metadata_csv": "../../../Downloads/Gán nhãn YOLO /metadata.csv"
+    "Bộ mẫu 6 clip (có partial)": {
+      "actions_csv": "XULI/actions.csv",
+      "errors_csv": "XULI/errors.csv",
+      "metadata_csv": "XULI/metadata.csv"
     }
   },
-  "predictions_csv": "../../../Downloads/outputs/predictions.csv",
+  "predictions_csv": "outputs/predictions.csv",
+  "predictions_54_csv": "mstcn/outputs/predictions_54.csv",
   "prediction_input_fields": {
     "video_id": "video_id",
     "start_time": "start_s",
@@ -30,7 +34,13 @@
     "confidence": "confidence",
     "quality": "quality"
   },
-  "video_directory": "../../../Downloads/Gán nhãn YOLO /videos",
+  "video_directory": "sample_videos",
   "video_files_by_id": {},
-  "video_extensions": [".mp4", ".mov", ".avi", ".mkv", ".webm"]
+  "video_extensions": [
+    ".mp4",
+    ".mov",
+    ".avi",
+    ".mkv",
+    ".webm"
+  ]
 }

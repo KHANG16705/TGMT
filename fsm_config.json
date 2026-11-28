@@ -28,6 +28,11 @@
     ]
   },
   "workflow": {
+    "s6_completion_policy": "Kết thúc quy trình tại doffing_gloves theo thống nhất 6 bước SOP; rubbing_hands cuối lượt được dung thứ khi đang chờ doffing_gloves và không bắt buộc riêng để tránh báo nhầm khi chai sát khuẩn bị khuất nhẹ ở rìa khung hình.",
+    "repeatable_steps": [
+      "placing_gauze",
+      "taping"
+    ],
     "tolerated_actions_by_expected_action": {
       "doffing_gloves": [
         "rubbing_hands"
@@ -36,26 +41,32 @@
     "steps": [
       {
         "id": "S1",
+        "name": "Vệ sinh tay",
         "action": "rubbing_hands"
       },
       {
         "id": "S2",
+        "name": "Đeo găng",
         "action": "donning_gloves"
       },
       {
         "id": "S3",
+        "name": "Lau vết thương",
         "action": "wiping_wound"
       },
       {
         "id": "S4",
+        "name": "Đặt gạc",
         "action": "placing_gauze"
       },
       {
         "id": "S5",
+        "name": "Cố định băng",
         "action": "taping"
       },
       {
         "id": "S6",
+        "name": "Tháo găng & thu dọn",
         "action": "doffing_gloves"
       }
     ]
@@ -73,34 +84,61 @@
     }
   ],
   "observation": {
-    "confidence_threshold_by_action": {},
+    "confidence_threshold_by_action": {
+      "rubbing_hands": 0.8,
+      "donning_gloves": 0.8,
+      "wiping_wound": 0.8,
+      "placing_gauze": 0.8,
+      "taping": 0.8,
+      "doffing_gloves": 0.8
+    },
     "insufficient_quality_values": [
       "partial",
       "uncertain"
     ],
     "numeric_quality_minimum": null,
-    "pause_timeout_during_insufficient_observation": true
+    "pause_timeout_during_insufficient_observation": true,
+    "require_confidence": false,
+    "ignore_uncertain_on_non_step_actions": true
   },
   "timeouts": {
-    "seconds_by_action": {}
+    "seconds_by_action": {
+      "donning_gloves": 20.0,
+      "wiping_wound": 20.0,
+      "placing_gauze": 20.0,
+      "taping": 20.0,
+      "doffing_gloves": 20.0
+    }
   },
   "error_codes": {
     "E01": {
       "category": "skipped_step",
-      "description": "Bỏ qua sát khuẩn tay trước khi đeo găng"
+      "description": "Bỏ qua sát khuẩn tay trước khi đeo găng (bỏ S1)"
     },
     "E02": {
       "category": "skipped_step",
-      "description": "Bỏ đeo găng; có trường hợp tay trần cầm nhíp"
+      "description": "Bỏ đeo găng trước khi thao tác (bỏ S2); có trường hợp tay trần cầm nhíp"
+    },
+    "E03": {
+      "category": "skipped_step",
+      "description": "Bỏ hẳn bước lau vết thương (bỏ S3), chuyển thẳng sang đặt gạc và dán băng"
     },
     "E04": {
       "category": "wrong_order",
-      "description": "Đặt gạc trước khi lau vết thương"
+      "description": "Sai thứ tự: đặt gạc trước khi lau vết thương rồi nhấc ra lau lại"
     },
     "E05": {
       "category": null,
-      "description": "Dùng tay trần lấy hoặc đặt gạc trực tiếp",
+      "description": "Dùng tay trần lấy hoặc đặt gạc trực tiếp (cần đầu vào tương tác vật thể tay–gạc)",
       "requires_object_interaction_input": true
+    },
+    "E07": {
+      "category": "skipped_step",
+      "description": "Bỏ bước tháo găng / thu dọn vật tư cuối quy trình (bỏ S6)"
+    },
+    "E08": {
+      "category": "step_timeout",
+      "description": "Quá thời gian chuyển bước (> 20 giây giữa hai bước liên tiếp)"
     }
   },
   "input_file": "actions.csv"

@@ -1,0 +1,7 @@
+video_id,participant_id,session_id,scenario_id,take_id,camera_view,fps,duration,setup_id,actual_errors,usable,notes
+P01_NORMAL_T01,P01,SES01,NORMAL,T01,top_oblique,30,163.4,SET01,none,True,File video_5; lam du S1-S6; deo gang hoi lau (54.5s); benh nhan phu giu gac o S5 (partial occlusion); cuoi S6 tat may khi dang xoa tay
+P01_NORMAL_T02,P01,SES01,NORMAL,T02,top_oblique,30,174.0,SET01,none,True,File video_6; lam dung; o S4 chinh gac 2 lan bang nhip va tay trai deo gang; deo gang S2 lau (86s); cuoi S6 thieu 5s cho
+P01_E01_T01,P01,SES01,E01,T01,top_oblique,30,112.2,SET01,E01,True,File video_1; bo S1 vao deo gang ngay o 6.0s; luu y 70.0s-71.5s (cuoi S3) nguoi dien tha bong ban vao hop sach ben phai thay vi khay rac trai (ghi nhan la ngoai le thao tac ngoai danh muc loi E01-E06)
+P01_E02_T01,P01,SES01,E02,T01,top_oblique,30,53.5,SET01,E02,True,File video_2; bo deo gang S2; tay tran cam nhip o S3 va S4 (9.0s-39.5s); khong cham gac truc tiep; o S6 khong co gang de thao
+P01_E04_T01,P01,SES01,E04,T01,top_oblique,30,118.8,SET01,E04,True,"File video_3; sai thu tu S4 truoc S3: 43.5s-49.0s lay gac (background), 49.0s-56.5s dat gac som len vet thuong (phat hien loi ro o 51.0s), 56.5s-58.5s nhac gac cat lai hop phai (background); sau do lau S3 (58.5s-69.5s) roi dat lai gac S4 lan 2 (72.5s-78.5s)"
+P01_E05_T01,P01,SES01,E05,T01,top_oblique,30,65.5,SET01,E02;E05,True,"File video_4; bo deo gang S2 (loi E02 tu 15.5s-46.0s); dung nhip lau S3; o S4 (26.5s-30.0s, phat hien ro o 27.0s) dung tay tran lay va dat gac truc tiep (loi E05); S6 khong co gang de thao"

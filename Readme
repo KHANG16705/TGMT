@@ -1,82 +1,32 @@
-# FSM quy trình
+# Hệ thống Giám sát Quy trình Thay băng Y tế End-to-End (TGMT)
 
-Mô-đun `fsm.py` xử lý các đoạn hành động theo thứ tự quy trình. Luật và nhãn
-cảnh báo được đọc từ `fsm_config.json`; module không phụ thuộc giao diện.
+> Tài liệu đầy đủ có trình bày bảng và sơ đồ đặt tại `README.md` (hiển thị trực tiếp trên trang chủ GitHub).
 
-## Chạy với CSV
+## Sơ đồ luồng dữ liệu
 
-Đặt các tệp trong cùng thư mục hoặc truyền đường dẫn đầy đủ:
+`Video (.mp4/.mov) -> detection/yolo_extractor.py (YOLO11 - Huy, 5 Hz, 25 đặc trưng)`
+`-> segmentation/mstcn_predictor.py (MS-TCN - Mạnh, 8 hành động, 6 cột CSV)`
+`-> fsm.py + fsm_config.json (FSM - Đạt, kiểm tra 6 bước SOP S1..S6)`
+`-> app.py (Streamlit 2 Tab: End-to-End Video & Đánh giá CSV Mốc 4)`
 
-```bash
-python3 run_fsm.py --input actions.csv
-```
-
-Nếu CSV nằm trong thư mục xử lý dữ liệu:
+## Cài đặt nhanh & Chạy
 
 ```bash
-python3 run_fsm.py --input "XULI/actions.csv"
-```
+python3 -m venv .venv
+source .venv/bin/activate        # Windows: .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 
-Đầu vào cần các cột được khai báo tại `input_fields` trong cấu hình: mã video,
-thời điểm bắt đầu/kết thúc tính bằng giây, nhãn `action` và `quality`.
-`confidence` hiện chưa có cột và chưa có ngưỡng được nhóm cung cấp.
-
-## Luật quan sát hiện tại
-
-- Giá trị `partial` được cấu hình là quan sát chưa đủ. FSM phát cảnh báo
-  “Không đủ quan sát”, không dùng đoạn đó để kết luận bỏ bước hoặc sai thứ tự.
-- Sau một khoảng chưa đủ quan sát, FSM đồng bộ lại ở hành động rõ tiếp theo và
-  không suy diễn lỗi cho khoảng bị khuất.
-- Khi đang chờ `doffing_gloves`, nhãn `rubbing_hands` được bỏ qua vì nhãn này
-  cũng có thể xuất hiện ở giai đoạn cuối quy trình.
-- Chưa đặt ngưỡng confidence hoặc thời gian vì chưa có giá trị được xác nhận.
-
-## Giới hạn dữ liệu
-
-Đầu vào sáu trường chỉ mô tả nhãn hành động và chất lượng quan sát. Vì vậy FSM
-chưa thể nhận diện E05 (tay trần chạm/lấy/đặt gạc); cần bổ sung dự đoán tương tác
-giữa bàn tay và gạc. `errors.csv` là nhãn chuẩn để đối chiếu, không phải dữ liệu
-đầu vào khi chạy FSM.
-
-Thời điểm của cảnh báo theo hành động là `start_s` của đoạn dự đoán. Đây là thời
-điểm bắt đầu đoạn, có thể khác mốc phát hiện sớm nhất ghi trong `errors.csv`.
-
-## Giao diện Streamlit
-
-Cài các thư viện và mở giao diện:
-
-```bash
-python3 -m pip install -r requirements.txt
+# Mở giao diện web End-to-End (2 tab)
 streamlit run app.py
+
+# Chạy CLI FSM tương thích ngược
+python3 run_fsm.py --input actions.csv
+python3 run_fsm.py --input mstcn/labels/actions.csv
+
+# Chạy toàn bộ kiểm thử tự động
+pytest -v tests/
 ```
 
-`app_config.json` tập trung các bộ dữ liệu tham chiếu (mỗi bộ gồm
-`actions.csv`, `errors.csv`, `metadata.csv`), đường dẫn `predictions.csv`, thư
-mục video và ánh xạ tùy chọn từ `video_id` sang tên file video. Nếu đường dẫn
-CSV hoặc video chưa có tệp, giao diện cho dùng file cấu hình, tải `.csv` lên,
-hoặc dán URL HTTP/HTTPS tải CSV trực tiếp. Repo hiện không kèm `predictions.csv`
-hay video mẫu.
-
-Ba bộ CSV của P01 Khang, P02 Huy và P03 Mạnh đã được khai báo trong
-`app_config.json`. Chọn bộ tham chiếu, sau đó chọn action đầu vào là nhãn thủ
-công hoặc `predictions.csv`. Giao diện hiển thị đáp án `errors.csv` riêng bên
-cạnh cảnh báo FSM, đồng thời lấy tên/thông tin video từ `metadata.csv`.
-`errors.csv` không được đưa vào FSM. Các mã E03/E08 chưa có luật riêng trong
-`fsm_config.json`; giao diện vẫn hiển thị chúng như đáp án chuẩn.
-
-Chọn nguồn CSV và `video_id` ở thanh bên. Thanh thời gian điều khiển vị trí
-được đánh dấu trên timeline. Nhật ký cảnh báo có bộ lọc và nút tải xuống CSV.
-Ngưỡng thời gian để trống nếu chưa được xác nhận; nút áp dụng chỉ dùng cho phiên
-hiện tại, còn nút lưu mới ghi vào `fsm_config.json`.
-
-Giao diện lấy ánh xạ cột từ `fsm_config.json` và gọi `run_fsm_with_trace()`.
-Hàm `run_fsm()` hiện tại vẫn giữ nguyên đầu vào và đầu ra để CLI cũ tiếp tục dùng.
-Metadata hiển thị theo `video_id`; tên video gốc được trích từ `notes` khi có.
-Đáp án chuẩn và cảnh báo FSM được trình bày riêng. Đối chiếu sơ bộ dùng loại cảnh
-báo trong `error_codes` và khoảng `event_start`–`event_end`; mã chưa cấu hình sẽ
-được đánh dấu “Chưa có luật FSM”, không bị suy diễn thành đúng/sai.
-
-`predictions.csv` dùng ánh xạ cột riêng trong `app_config.json` vì file này có
-`quality`/`confidence`, còn nhãn thủ công dùng `visibility`. Giá trị chất lượng
-`uncertain` được coi là chưa đủ quan sát. Cột confidence được đọc, nhưng chưa
-có ngưỡng theo action nên chưa ảnh hưởng quyết định FSM.
+## Vị trí trọng số
+- YOLO11 (Huy): `models/yolo11/best.pt`, `models/yolo11/feature_schema.json`
+- MS-TCN (Mạnh): `models/mstcn/mstcn_best.pt`, `models/mstcn/scaler.joblib`, `models/mstcn/config.json`

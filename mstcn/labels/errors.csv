@@ -1,0 +1,17 @@
+video_id,error_type,event_start,event_end,earliest_detectable_time,related_objects,visibility
+P01_E01_T01,E01,3.0,21.5,4.0,bare_hand;gloved_hand,clear
+P01_E01_T02,E01,1.5,17.5,2.5,bare_hand;gloved_hand,clear
+P01_E02_T01,E02,17.0,43.0,18.0,bare_hand;medical_forceps;cotton_ball,clear
+P01_E02_T02,E02,9.0,25.0,10.0,bare_hand;medical_forceps;cotton_ball,clear
+P01_E03_T01,E03,29.0,31.0,30.0,medical_forceps;gauze,clear
+P01_E04_T01,E04,39.0,43.0,40.0,medical_forceps;gauze,clear
+P01_E04_T02,E04,29.5,34.5,31.0,medical_forceps;gauze,clear
+P01_E08_T01,E08,37.5,67.0,57.5,gloved_hand,clear
+P02_E01_T01,E01,1.5,17.5,2.5,bare_hand;gloved_hand,clear
+P02_E01_T02,E01,2.5,13.0,3.5,bare_hand;gloved_hand,clear
+P02_E02_T01,E02,22.0,26.5,22.0,bare_hand;medical_forceps;cotton_ball,clear
+P02_E02_T02,E02,14.5,18.0,14.5,bare_hand;medical_forceps;cotton_ball,clear
+P02_E03_T01,E03,26.5,30.5,27.0,medical_forceps;gauze,clear
+P02_E04_T01,E04,24.0,28.5,25.5,medical_forceps;gauze,clear
+P02_E04_T02,E04,22.5,27.0,24.0,medical_forceps;gauze,clear
+P02_E08_T01,E08,47.5,68.5,67.5,gloved_hand,clear

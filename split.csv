@@ -1,0 +1,7 @@
+video_id,participant_id,scenario_code,split,notes
+P01_NORMAL_T01,P01,NORMAL,train,Clip chuẩn 1 dùng để huấn luyện mẫu cho YOLO11 và MS-TCN
+P01_NORMAL_T02,P01,NORMAL,val,Clip chuẩn 2 dùng để kiểm thử độ ổn định trên quy trình đúng
+P01_E01_T01,P01,E01,train,Clip lỗi bỏ qua rửa tay S1 dùng để đối chiếu đặc trưng
+P01_E02_T01,P01,E02,val,Clip lỗi quên đeo găng S2 dùng để kiểm thử luật FSM
+P01_E04_T01,P01,E04,test,Clip lỗi quên vứt bông bẩn S3 dùng để test luồng cảnh báo cuối
+P01_E05_T01,P01,E05,test,Clip lỗi chạm tay trần vào gạc/vết thương dùng để test phát hiện lỗi
