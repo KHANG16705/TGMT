@@ -87,6 +87,29 @@ def test_sop_checklist_reflects_completed_skipped_and_wrong_order() -> None:
     assert status_by_id["S6"] == "Chưa thực hiện"
 
 
+def test_sop_checklist_resync_after_uncertain_never_marks_skipped() -> None:
+    """Khi FSM đồng bộ lại sau đoạn uncertain (không phát Bỏ bước), checklist không được báo Bỏ qua."""
+    cfg = load_config(PROJECT_ROOT / "fsm_config.json")
+    raw_cfg = json.loads((PROJECT_ROOT / "fsm_config.json").read_text(encoding="utf-8"))
+
+    segments = [
+        ("VID_RESYNC", 0.0, 0.4, "placing_gauze", 0.50, "uncertain"),
+        ("VID_RESYNC", 0.4, 5.0, "taping", 0.88, "ok"),
+        ("VID_RESYNC", 5.0, 8.0, "doffing_gloves", 0.60, "uncertain"),
+    ]
+    alerts, traces = run_fsm_with_trace(segments, cfg)
+    assert all(a[0] != "Bỏ bước" for a in alerts)
+
+    checklist = build_sop_checklist("VID_RESYNC", 8.0, alerts, traces, cfg, raw_cfg)
+    status_by_id = {item.step_id: item.status for item in checklist}
+    assert status_by_id["S1"] == "Không đủ quan sát"
+    assert status_by_id["S2"] == "Không đủ quan sát"
+    assert status_by_id["S3"] == "Không đủ quan sát"
+    assert status_by_id["S4"] == "Không đủ quan sát"
+    assert status_by_id["S5"] == "Đã hoàn thành"
+    assert status_by_id["S6"] == "Không đủ quan sát"
+
+
 def test_mstcn_bundle_loads_and_predicts_real_checkpoint() -> None:
     """Nạp thật models/mstcn/mstcn_best.pt + scaler.joblib và suy luận ra đủ 6 cột hợp lệ."""
     bundle = load_mstcn_bundle(DEFAULT_MSTCN_DIR, device="cpu")

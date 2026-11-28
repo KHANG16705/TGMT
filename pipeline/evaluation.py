@@ -109,6 +109,10 @@ def build_sop_checklist(
     skipped_label = config.alert_types["skipped_step"]
     wrong_order_label = config.alert_types["wrong_order"]
     insufficient_label = config.alert_types["insufficient_observation"]
+    skipped_alert_times = [a[1] for a in video_alerts if a[0] == skipped_label]
+
+    def _has_skipped_alert_at(ts: float) -> bool:
+        return any(abs(alert_ts - ts) <= 1e-3 for alert_ts in skipped_alert_times)
 
     # Khởi tạo trạng thái mặc định là Chưa thực hiện cho cả 6 bước.
     statuses: dict[str, str] = {action: "Chưa thực hiện" for action in config.steps}
@@ -134,15 +138,17 @@ def build_sop_checklist(
         obs_idx = action_to_idx[row.action]
 
         if after_idx > before_idx:
-            # Nếu nhảy qua một hoặc nhiều bước giữa before_idx và obs_idx:
+            # Chỉ đánh dấu 'Bỏ qua' nếu FSM thực sự phát cảnh báo 'Bỏ bước' tại mốc này.
+            # Nếu FSM chỉ đồng bộ lại sau đoạn mờ (không phát 'Bỏ bước'), giữ 'Không đủ quan sát'.
+            is_confirmed_skip = _has_skipped_alert_at(row.start_s)
             for mid_idx in range(before_idx, min(obs_idx, len(config.steps))):
                 mid_action = config.steps[mid_idx]
-                if row.sequence_uncertain or statuses[mid_action] == "Không đủ quan sát":
-                    statuses[mid_action] = "Không đủ quan sát"
-                    details[mid_action] = f"Đồng bộ lại sau đoạn mờ lúc {row.start_s:.1f}s."
-                else:
+                if is_confirmed_skip:
                     statuses[mid_action] = "Bỏ qua"
                     details[mid_action] = f"Bị bỏ qua (phát hiện lúc {row.start_s:.1f}s)."
+                else:
+                    statuses[mid_action] = "Không đủ quan sát"
+                    details[mid_action] = f"Đồng bộ lại sau đoạn mờ lúc {row.start_s:.1f}s."
 
             if row.end_s <= time_s:
                 statuses[row.action] = "Đã hoàn thành"
