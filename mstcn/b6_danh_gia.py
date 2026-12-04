@@ -6,19 +6,90 @@ import pandas as pd
 import torch
 from sklearn.metrics import accuracy_score, classification_report, f1_score
 
-from b1_du_lieu import THU_MUC_DU_AN, chia_tap, doc_features, ghep_nhan
+from b1_du_lieu import THU_MUC_DU_AN, ZIP_FEATURES, chia_tap, doc_features, ghep_nhan
 from b4_mo_hinh import MSTCN
 
 
-# Bước 6: chạy suy luận bằng checkpoint tốt nhất, chọn ngưỡng bất định trên val,
-# tính 4 chỉ số phân đoạn (Frame Acc, Macro-F1, Edit Score, Segmental F1) và xuất file bàn giao cho Đạt.
+# Bước 6: chạy suy luận bằng checkpoint tốt nhất, làm mượt chuỗi xác suất theo thời gian,
+# lọc đoạn nhiễu quá ngắn, chọn ngưỡng bất định trên val, tính 4 chỉ số và xuất predictions.csv.
+
+SMOOTH_WINDOW = 5  # 5 mốc = 1.0 giây ở 5 Hz
+MIN_DURATION_BY_ACTION = {
+    "background": 0.6,
+    "disposing_materials": 0.6,
+    "default": 0.8,
+}
+
+
+def lam_muot_xac_suat(probs: np.ndarray, window: int = SMOOTH_WINDOW) -> np.ndarray:
+    """Làm mượt ma trận xác suất (C, T) bằng cửa sổ tam giác có tâm để loại nhiễu khung hình lẻ."""
+    if window <= 1 or probs.shape[1] < 3:
+        return probs
+    half = window // 2
+    kernel = np.array([half + 1 - abs(i - half) for i in range(window)], dtype=np.float32)
+    kernel /= kernel.sum()
+    smoothed = np.empty_like(probs, dtype=np.float32)
+    for c in range(probs.shape[0]):
+        padded = np.pad(probs[c], (half, half), mode="edge")
+        smoothed[c] = np.convolve(padded, kernel, mode="valid")
+    return smoothed
+
+
+def loc_doan_nhieu_ngan(
+    labels: list[str],
+    confs: list[float],
+    tick_s: float = 0.2,
+    min_dur_map: dict[str, float] | None = None,
+) -> list[str]:
+    """Gộp các đoạn nhiễu lẻ ngắn hơn ngưỡng thời lượng tối thiểu vào đoạn lân cận tin cậy hơn."""
+    if not labels:
+        return labels
+    dur_map = min_dur_map or MIN_DURATION_BY_ACTION
+    out = list(labels)
+
+    for _ in range(3):
+        # Tách thành danh sách đoạn [start, end, action, mean_conf]
+        segs = []
+        s = 0
+        for i in range(1, len(out) + 1):
+            if i == len(out) or out[i] != out[s]:
+                segs.append([s, i, out[s], float(np.mean(confs[s:i]))])
+                s = i
+        if len(segs) <= 1:
+            break
+
+        changed = False
+        for idx, (st, ed, act, _) in enumerate(segs):
+            dur = (ed - st) * tick_s
+            min_dur = dur_map.get(act, dur_map.get("default", 0.8))
+            if dur + 1e-6 < min_dur:
+                # Chọn đoạn lân cận có confidence cao hơn (ưu tiên lân cận cùng nhãn 2 bên)
+                left = segs[idx - 1] if idx > 0 else None
+                right = segs[idx + 1] if idx + 1 < len(segs) else None
+                if left and right and left[2] == right[2]:
+                    target_act = left[2]
+                elif left and right:
+                    target_act = left[2] if left[3] >= right[3] else right[2]
+                elif left:
+                    target_act = left[2]
+                elif right:
+                    target_act = right[2]
+                else:
+                    continue
+                for k in range(st, ed):
+                    out[k] = target_act
+                changed = True
+        if not changed:
+            break
+
+    return out
+
 
 def tach_doan(chuoi_nhan, bo_nen=True):
     """Tách chuỗi nhãn theo từng mốc thành danh sách (nhãn, bắt_đầu, kết_thúc)."""
     cac_doan = []
     bat_dau = 0
     for i in range(1, len(chuoi_nhan) + 1):
-        # Khi đổi nhãn hoặc hết video thì đóng 1 đoạn [bat_dau, i).
         if i == len(chuoi_nhan) or chuoi_nhan[i] != chuoi_nhan[bat_dau]:
             nhan = chuoi_nhan[bat_dau]
             if not (bo_nen and nhan == "background"):
@@ -28,7 +99,6 @@ def tach_doan(chuoi_nhan, bo_nen=True):
 
 
 def _khoang_cach_levenshtein(a, b):
-    """Số phép thêm / xóa / thay thế tối thiểu để biến chuỗi đoạn a thành b."""
     dp = list(range(len(b) + 1))
     for i, x in enumerate(a, start=1):
         truoc = dp[0]
@@ -44,7 +114,6 @@ def _khoang_cach_levenshtein(a, b):
 
 
 def tinh_edit_score(cac_video):
-    """Tính Edit Score chuẩn MS-TCN (%): (1 - Levenshtein / max(|P|, |Y|)) * 100."""
     diem = []
     for nhan_that, du_doan in cac_video:
         p = [x[0] for x in tach_doan(du_doan, bo_nen=True)]
@@ -60,7 +129,6 @@ def tinh_edit_score(cac_video):
 
 
 def tinh_segmental_f1(cac_video, cac_nguong=(0.10, 0.25, 0.50)):
-    """Tính Segmental F1@k (%): ghép 1-1 đoạn đoán và đoạn thật có IoU >= k (bỏ background)."""
     ket_qua = {}
     for nguong in cac_nguong:
         tp = fp = fn = 0
@@ -75,7 +143,6 @@ def tinh_segmental_f1(cac_video, cac_nguong=(0.10, 0.25, 0.50)):
                 for idx, (y_lbl, y_s, y_e) in enumerate(doan_that):
                     if y_lbl != p_lbl or da_khop[idx]:
                         continue
-                    # IoU = (phần giao hai khoảng) / (phần hợp hai khoảng).
                     giao = max(0, min(p_e, y_e) - max(p_s, y_s))
                     hop = max(p_e, y_e) - min(p_s, y_s)
                     iou = giao / hop if hop > 0 else 0.0
@@ -84,7 +151,7 @@ def tinh_segmental_f1(cac_video, cac_nguong=(0.10, 0.25, 0.50)):
                         best_idx = idx
                 if best_idx >= 0 and best_iou >= nguong:
                     tp += 1
-                    da_khop[best_idx] = True  # Mỗi đoạn thật chỉ ghép tối đa 1 lần.
+                    da_khop[best_idx] = True
                 else:
                     fp += 1
             fn += int((~da_khop).sum())
@@ -97,7 +164,6 @@ def tinh_segmental_f1(cac_video, cac_nguong=(0.10, 0.25, 0.50)):
 
 
 def chon_nguong_tin_cay(bang_val):
-    """Quét ngưỡng 0.40..0.85 trên val; chọn ngưỡng cho accuracy_ok cao nhất mà vẫn phủ >= 50% mẫu."""
     ung_vien = [round(0.40 + 0.05 * i, 2) for i in range(10)]
     tot_nhat = None
     for ng in ung_vien:
@@ -139,7 +205,6 @@ def gom_doan_du_doan(ket_qua_moc, bang_dac_trung, nguong_tin_cay):
                 doan = bang.iloc[bat_dau:i]
                 conf = float(doan["do_tin_cay"].mean())
                 ty_le_rong = float((doan["total_detections"].fillna(0) == 0).mean())
-                # Gắn uncertain nếu tin cậy thấp hơn ngưỡng val hoặc >= 80% khung trong đoạn không thấy vật thể.
                 quality = "uncertain" if (conf < nguong_tin_cay or ty_le_rong >= 0.8) else "ok"
                 cac_dong.append({
                     "video_id": video_id,
@@ -155,7 +220,6 @@ def gom_doan_du_doan(ket_qua_moc, bang_dac_trung, nguong_tin_cay):
 
 
 def them_visibility(bang_doan, nhan):
-    """Bổ sung visibility đã gán tay; quality vẫn do mô hình tính."""
     ket_qua = bang_doan.copy()
     theo_video = dict(tuple(nhan.groupby("video_id")))
     values = []
@@ -183,8 +247,11 @@ if __name__ == "__main__":
     scaler = joblib.load(outputs / "scaler.joblib")
     ten_lop = checkpoint["hanh_dong"]
     cot = checkpoint["cot_dac_trung"]
+    so_kenh = int(checkpoint.get("so_kenh", 64))
+    so_tang = int(checkpoint.get("so_tang", 7))
+    dropout = float(checkpoint.get("dropout", 0.3))
 
-    model = MSTCN(len(cot), len(ten_lop))
+    model = MSTCN(len(cot), len(ten_lop), so_kenh=so_kenh, so_tang=so_tang, dropout=dropout)
     model.load_state_dict(checkpoint["model"])
     model.eval()
 
@@ -196,22 +263,31 @@ if __name__ == "__main__":
 
     with torch.no_grad():
         for video_id, bang in du_lieu.groupby("video_id"):
-            bang = bang.sort_values("time_s")
+            bang = bang.sort_values("time_s").reset_index(drop=True)
             x = scaler.transform(bang[cot])
             x = torch.tensor(x.T, dtype=torch.float32).unsqueeze(0)
 
-            diem = model(x)[-1][0]  # Giai đoạn cuối: 8 lớp × số mốc.
-            do_tin_cay, ma_lop = diem.softmax(dim=0).max(dim=0)
+            diem = model(x)[-1][0]
+            probs_raw = diem.softmax(dim=0).numpy()
+            probs_smooth = lam_muot_xac_suat(probs_raw, window=SMOOTH_WINDOW)
+
+            ma_lop = probs_smooth.argmax(axis=0)
+            do_tin_cay = probs_smooth.max(axis=0).tolist()
+            nhan_muot = [ten_lop[int(i)] for i in ma_lop.tolist()]
+
+            tick_s = float(bang["time_s"].diff().median()) if len(bang) > 1 else 0.2
+            if not np.isfinite(tick_s) or tick_s <= 0:
+                tick_s = 0.2
+            nhan_cuoi = loc_doan_nhieu_ngan(nhan_muot, do_tin_cay, tick_s=tick_s)
 
             ket_qua = bang[["video_id", "time_s", "split", "action"]].copy()
             ket_qua = ket_qua.rename(columns={"action": "buoc_that"})
-            ket_qua["buoc_du_doan"] = [ten_lop[i] for i in ma_lop.tolist()]
-            ket_qua["do_tin_cay"] = do_tin_cay.tolist()
+            ket_qua["buoc_du_doan"] = nhan_cuoi
+            ket_qua["do_tin_cay"] = do_tin_cay
             cac_bang.append(ket_qua)
 
     toan_bo = pd.concat(cac_bang, ignore_index=True)
 
-    # Chọn ngưỡng bất định trên validation.
     bang_val = toan_bo.loc[toan_bo["split"] == "val"]
     thong_tin_nguong = chon_nguong_tin_cay(bang_val)
     nguong_tin_cay = thong_tin_nguong["nguong"]
@@ -245,11 +321,15 @@ if __name__ == "__main__":
     )
 
     cau_hinh = {
-        "model": "MSTCN (3 stages, 6 dilated conv layers, 32 channels)",
-        "features_zip": "yolo/bangiaochomanh-20261128T042756Z-1-001.zip",
+        "model": f"MSTCN (3 stages, {so_tang} dilated conv layers, {so_kenh} channels, GroupNorm)",
+        "features_zip": f"yolo/{ZIP_FEATURES.name}",
         "num_features": len(cot),
         "feature_columns": cot,
         "action_classes": ten_lop,
+        "so_kenh": so_kenh,
+        "so_tang": so_tang,
+        "smoothing_window": SMOOTH_WINDOW,
+        "min_duration_by_action": MIN_DURATION_BY_ACTION,
         "best_epoch": int(checkpoint.get("epoch", 0)),
         "val_macro_f1": round(float(checkpoint.get("val_macro_f1", 0.0)), 4),
         "uncertainty_threshold": thong_tin_nguong,
@@ -268,9 +348,10 @@ if __name__ == "__main__":
 
     ty_le_ok = float((bang_doan["quality"] == "ok").mean()) * 100.0
     noi_dung_bao_cao = "\n".join([
-        "# Báo cáo bàn giao mô hình MS-TCN (Mạnh → Đạt)",
+        "# Báo cáo bàn giao mô hình MS-TCN (Không gian–Thời gian + Làm mượt chuỗi)",
         "",
         f"- **Số video đã xử lý:** {bang_doan['video_id'].nunique()} (`train`: {du_lieu.loc[du_lieu['split']=='train', 'video_id'].nunique()}, `val`: {du_lieu.loc[du_lieu['split']=='val', 'video_id'].nunique()}, `test`: {du_lieu.loc[du_lieu['split']=='test', 'video_id'].nunique()})",
+        f"- **Số đặc trưng đầu vào:** {len(cot)} (25 YOLO cơ bản + {len(cot) - 25} tương tác không gian–thời gian)",
         f"- **Checkpoint tốt nhất:** Epoch {cau_hinh['best_epoch']} (`mstcn_best.pt`)",
         f"- **Ngưỡng bất định (chọn trên `val`):** `{nguong_tin_cay}` (độ phủ trên `val`: {thong_tin_nguong['do_phu']*100:.1f}%, accuracy nhóm `ok`: {thong_tin_nguong['accuracy_ok']*100:.1f}%)",
         f"- **Tỷ lệ đoạn `quality=ok` trong `predictions.csv`:** {ty_le_ok:.1f}% ({len(bang_doan)} đoạn)",
@@ -285,25 +366,12 @@ if __name__ == "__main__":
         "```text",
         bao_cao_chi_tiet.rstrip(),
         "```",
-        "",
-        "## Danh sách file bàn giao trong `outputs/`",
-        "- `predictions.csv`: các đoạn dự đoán (`video_id, start_s, end_s, action, confidence, quality, visibility`) cho FSM của Đạt.",
-        "- `du_doan_theo_moc.csv`: dự đoán theo từng mốc 0.2s.",
-        "- `mstcn_best.pt` & `scaler.joblib`: trọng số MS-TCN và bộ chuẩn hóa đầu vào.",
-        "- `config.json`: cấu hình đặc trưng, danh sách lớp, ngưỡng bất định và chỉ số đánh giá.",
     ])
     duong_dan_bc = outputs / "bao_cao.md"
     duong_dan_bc.write_text(noi_dung_bao_cao, encoding="utf-8")
 
     print("Số video đã lưu dự đoán:", bang_doan["video_id"].nunique(), "| Số đoạn:", len(bang_doan))
-    if tap_danh_gia == "val":
-        print("Chưa có tập test, đánh giá tạm trên tập val:")
-    print(f"Số mốc {tap_danh_gia}: {len(ket_qua)}")
     print(f"Frame Accuracy: {frame_acc:.2f}% | Macro-F1: {macro_f1:.2f}% | Edit Score: {edit_score:.2f}%")
     print("Segmental F1:", seg_f1)
     print(f"Ngưỡng bất định (val): {nguong_tin_cay} (coverage={thong_tin_nguong['do_phu']*100:.1f}%, acc_ok={thong_tin_nguong['accuracy_ok']*100:.1f}%)")
     print(bao_cao_chi_tiet)
-    print("Đã lưu:", duong_dan_moc)
-    print("Đã lưu:", duong_dan_doan)
-    print("Đã lưu:", duong_dan_cfg)
-    print("Đã lưu:", duong_dan_bc)

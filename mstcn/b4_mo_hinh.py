@@ -4,22 +4,23 @@ from torch import nn
 from b3_chuoi_video import HANH_DONG, tao_chuoi
 
 
-# Bước 4: định nghĩa kiến trúc mạng MS-TCN (Multi-Stage Temporal Convolutional Network).
+# Bước 4: định nghĩa kiến trúc mạng MS-TCN nâng cấp (GroupNorm + 64 kênh + 7 tầng giãn nở).
 
 
 class KhoiThoiGian(nn.Module):
-    """Khối tích chập 1D giãn nở (Dilated Residual Block): nhìn xa theo thời gian mà không mất độ phân giải."""
+    """Khối tích chập 1D giãn nở (Dilated Residual Block) có GroupNorm ổn định cho batch=1."""
 
-    def __init__(self, so_kenh, do_gian):
+    def __init__(self, so_kenh, do_gian, dropout=0.3):
         super().__init__()
-        # Conv1d(kernel=3, dilation=d, padding=d) giữ nguyên chiều dài chuỗi T và mở rộng vùng nhìn 2*d + 1.
-        # Conv1d(kernel=1) trộn thông tin giữa các kênh; Dropout(0.2) giảm overfit; cộng dư (x + xu_ly(x)) giữ gradient ổn định.
         self.xu_ly = nn.Sequential(
-            nn.Conv1d(so_kenh, so_kenh, kernel_size=3,
-                      padding=do_gian, dilation=do_gian),
+            nn.Conv1d(
+                so_kenh, so_kenh, kernel_size=3,
+                padding=do_gian, dilation=do_gian,
+            ),
+            nn.GroupNorm(8, so_kenh),
             nn.ReLU(),
             nn.Conv1d(so_kenh, so_kenh, kernel_size=1),
-            nn.Dropout(0.2),
+            nn.Dropout(dropout),
         )
 
     def forward(self, x):
@@ -27,14 +28,14 @@ class KhoiThoiGian(nn.Module):
 
 
 class MotGiaiDoan(nn.Module):
-    """Một stage TCN gồm Conv1x1 chiếu vào 32 kênh -> 6 khối giãn nở (2^0..2^5) -> Conv1x1 ra 8 lớp."""
+    """Một stage TCN gồm Conv1x1 chiếu vào so_kenh -> so_tang khối giãn nở (2^0..2^(so_tang-1)) -> Conv1x1 ra 8 lớp."""
 
-    def __init__(self, so_dau_vao, so_lop, so_kenh=32):
+    def __init__(self, so_dau_vao, so_lop, so_kenh=64, so_tang=7, dropout=0.3):
         super().__init__()
-        # 6 tầng với dilation = 1, 2, 4, 8, 16, 32 cho vùng nhìn (receptive field) = 127 mốc (~25.4 giây ở 5 Hz).
+        # 7 tầng dilation = 1..64 cho vùng nhìn (receptive field) = 255 mốc (~51 giây ở 5 Hz).
         self.mang = nn.Sequential(
             nn.Conv1d(so_dau_vao, so_kenh, kernel_size=1),
-            *(KhoiThoiGian(so_kenh, 2 ** i) for i in range(6)),
+            *(KhoiThoiGian(so_kenh, 2 ** i, dropout=dropout) for i in range(so_tang)),
             nn.Conv1d(so_kenh, so_lop, kernel_size=1),
         )
 
@@ -43,34 +44,34 @@ class MotGiaiDoan(nn.Module):
 
 
 class MSTCN(nn.Module):
-    """Mạng 3 giai đoạn: Stage 1 dự đoán từ 25 đặc trưng; Stage 2 & 3 tinh chỉnh dựa trên xác suất Stage trước."""
+    """Mạng 3 giai đoạn: Stage 1 dự đoán từ đặc trưng không gian–thời gian; Stage 2 & 3 tinh chỉnh chuỗi xác suất."""
 
-    def __init__(self, so_dau_vao, so_lop):
+    def __init__(self, so_dau_vao, so_lop, so_kenh=64, so_tang=7, dropout=0.3):
         super().__init__()
-        self.giai_doan_dau = MotGiaiDoan(so_dau_vao, so_lop)
+        self.so_kenh = so_kenh
+        self.so_tang = so_tang
+        self.giai_doan_dau = MotGiaiDoan(so_dau_vao, so_lop, so_kenh=so_kenh, so_tang=so_tang, dropout=dropout)
         self.tinh_chinh = nn.ModuleList([
-            MotGiaiDoan(so_lop, so_lop),
-            MotGiaiDoan(so_lop, so_lop),
+            MotGiaiDoan(so_lop, so_lop, so_kenh=so_kenh, so_tang=so_tang, dropout=dropout),
+            MotGiaiDoan(so_lop, so_lop, so_kenh=so_kenh, so_tang=so_tang, dropout=dropout),
         ])
 
     def forward(self, x):
         ket_qua = self.giai_doan_dau(x)
         cac_giai_doan = [ket_qua]
 
-        # Các giai đoạn sau nhận softmax(logits) của giai đoạn trước để sửa nhiễu giật cục giữa các mốc.
         for mang in self.tinh_chinh:
             xac_suat = torch.softmax(ket_qua, dim=1)
             ket_qua = mang(xac_suat)
             cac_giai_doan.append(ket_qua)
 
-        # Trả về shape (3_giai_đoạn, batch, 8_lớp, T) để tính loss trên cả 3 giai đoạn (deep supervision).
         return torch.stack(cac_giai_doan)
 
 
 if __name__ == "__main__":
     cac_tap, _ = tao_chuoi()
     video = cac_tap["train"][0]
-    x = video["x"].unsqueeze(0)  # Thêm chiều batch cho một video.
+    x = video["x"].unsqueeze(0)
 
     mo_hinh = MSTCN(so_dau_vao=x.shape[1], so_lop=len(HANH_DONG))
     mo_hinh.eval()

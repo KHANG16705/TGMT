@@ -1,4 +1,4 @@
-video_id,participant_id,session_id,scenario_id,take_id,camera_view,fps,duration,setup_id,split,actual_errors,usable,notes
+﻿video_id,participant_id,session_id,scenario_id,take_id,camera_view,fps,duration,setup_id,split,actual_errors,usable,notes
 P01_NORMAL_T01,P01,SES01,NORMAL,T01,near_egocentric,30.0,74.2,SETUP_R,train,NONE,True,"File goc: video_1.mov | Chuan tu nhien, thung rac ben phai"
 P01_NORMAL_T02,P01,SES01,NORMAL,T02,near_egocentric,30.0,69.9,SETUP_R,train,NONE,True,"File goc: video_2.mov | Chuan tu nhien, deo gang tay trai truoc"
 P01_NORMAL_T03,P01,SES01,NORMAL,T03,near_egocentric,30.0,75.2,SETUP_R,train,NONE,True,File goc: video_3.mov | Chuan tu nhien
@@ -35,3 +35,39 @@ P02_E03_T01,P02,SES01,E03,T01,top_down,60.0,53.5,SETUP_HUY,val,E03,yes,"File g�
 P02_E04_T01,P02,SES01,E04,T01,top_down,60.0,60.1,SETUP_HUY,val,E04,yes,"File gốc: video_6.mov. Lỗi E04: Làm S1-S2, đặt gạc S4 trước khi lau (24.0-28.5s), nhấc gạc ra, quay lại lau bông và vứt bông S3 (30.5-34.8s), sau đó đặt lại gạc S4 (34.8-38.0s) và hoàn tất S5-S6."
 P02_E04_T02,P02,SES01,E04,T02,top_down,60.0,62.0,SETUP_HUY,val,E04,yes,"File gốc: video_7.mov. Lỗi E04: Làm S1-S2, đặt gạc S4 trước khi lau (22.5-27.0s), nhấc gạc ra, quay lại lau bông và vứt bông S3 (29.0-33.5s), sau đó đặt lại gạc S4 (33.5-37.0s) và hoàn tất S5-S6."
 P02_E08_T01,P02,SES01,E08,T01,top_down,60.0,83.2,SETUP_HUY,val,E08,yes,"File gốc: video_8.mov. Lỗi E08: Dừng yên quá 20s (~21.0s từ 47.5-68.5s) giữa S5 và S6 (lưu ý Bảng E ghi dừng 25-30s sau S3 trước S4, nhưng vẫn vượt ngưỡng 20s giữa 2 bước liên tiếp)."
+P03_NORMAL_T01,P03,SES01,NORMAL,T01,over_shoulder,119.95,84.363,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi. Góc quay ngang chuẩn (1920x1080, ~120fps). Bước S5 dán băng dính dài (~26s)."
+P03_NORMAL_T02,P03,SES01,NORMAL,T02,over_shoulder,59.97,57.41,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, thao tác rõ ràng, không lỗi. Góc quay ngang chuẩn (1920x1080, ~60fps)."
+P03_NORMAL_T03,P03,SES01,NORMAL,T03,over_shoulder,59.97,54.908,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi. Khung hình hơi crop (1858x1014, ~60fps); vứt bông S3 bị khuất khỏi hộp rác (visibility=partial)."
+P03_NORMAL_T04,P03,SES01,NORMAL,T04,over_shoulder,119.95,61.545,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi. Góc quay ngang chuẩn (1920x1080, ~120fps). Sát khuẩn cuối giờ S6 nhanh, rõ xoa tay."
+P03_NORMAL_T05,P03,SES01,NORMAL,T05,over_shoulder,59.97,55.525,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi (1920x1080, ~60fps). Có động tác dọn nhíp ngắn giữa vứt găng và sát khuẩn cuối giờ S6."
+P03_NORMAL_T06,P03,SES01,NORMAL,T06,over_shoulder,59.97,43.42,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, thao tác nhanh và gọn nhất trong 10 lượt, không lỗi (1920x1080, ~60fps)."
+P03_NORMAL_T07,P03,SES01,NORMAL,T07,over_shoulder,59.97,54.225,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, thao tác rõ ràng, không lỗi (1920x1080, ~60fps)."
+P03_NORMAL_T08,P03,SES01,NORMAL,T08,over_shoulder,59.97,63.663,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi (1920x1080, ~60fps). Đeo găng S2 (~20.5s) và chỉnh gạc S4 (~8s) kỹ hơn."
+P03_NORMAL_T09,P03,SES01,NORMAL,T09,over_shoulder,59.97,55.008,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi (1920x1080, ~60fps). Hộp rác đặt phía trên bên phải cánh tay; vứt bông S3 bị khuất (partial)."
+P03_NORMAL_T10,P03,SES01,NORMAL,T10,over_shoulder,119.94,62.029,SETUP_MANH,val,NONE,yes,"Đủ 6 bước S1-S6 đúng thứ tự, không lỗi (1920x1080, ~120fps). Miếng gạc đặt sẵn trên khăn đen bên phải trước khi làm S4."
+P03_E01_T01,P03,SES01,E01,T01,over_shoulder,60.0,44.245,SETUP_MANH,val,E01,yes,"video_1.mov - Quên sát khuẩn tay đầu giờ (S1), đeo găng luôn từ 1.0s. Các bước S2-S6 sau đó đầy đủ. Góc quay ngang chuẩn."
+P03_E01_T02,P03,SES01,E01,T02,over_shoulder,60.0,42.71,SETUP_MANH,val,E01,yes,"video_2.mov - Quên sát khuẩn tay đầu giờ (S1), đeo găng luôn từ 1.5s. Các bước S2-S6 sau đó đầy đủ. Góc quay ngang chuẩn."
+P03_E02_T01,P03,SES01,E02,T01,over_shoulder,60.0,33.665,SETUP_MANH,val,E02,yes,"video_3.mov - Sát khuẩn S1 xong bỏ qua đeo găng (S2), tay trần cầm nhíp lau bông S3 từ 8.5s và đặt gạc S4."
+P03_E02_T02,P03,SES01,E02,T02,over_shoulder,60.0,38.651,SETUP_MANH,val,E02,yes,"video_4.mov - Sát khuẩn S1 xong bỏ qua đeo găng (S2), tay trần cầm nhíp lau bông S3 từ 8.5s và đặt gạc S4."
+P03_E03_T01,P03,SES01,E03,T01,over_shoulder,60.0,48.061,SETUP_MANH,val,E03,yes,"video_5.mov - Đeo găng S2 xong bỏ qua bước lau bông (S3), dùng nhíp đặt thẳng gạc S4 từ 20.5s."
+P03_E04_T01,P03,SES01,E04,T01,over_shoulder,60.0,59.025,SETUP_MANH,val,E04,yes,"video_6.mov - Sai thứ tự: đặt gạc S4 (24.5-27.5s) trước khi lau bông S3 (29.0-34.5s), sau đó đặt gạc lại. Vứt bông S3 visibility=partial."
+P03_E04_T02,P03,SES01,E04,T02,over_shoulder,60.0,60.868,SETUP_MANH,val,E04,yes,"video_7.mov - Sai thứ tự: đặt gạc S4 (24.5-27.5s) trước khi lau bông S3 (30.5-35.0s), sau đó đặt gạc lại."
+P03_E08_T01,P03,SES01,E08,T01,over_shoulder,60.0,73.516,SETUP_MANH,val,NONE,no,"video_8.mov - CẢNH BÁO: Kịch bản E08 nhưng thời gian dừng giữa S5 và S6 (41.5-58.0s) chỉ dài 16.5s (đứng yên hoàn toàn 44.0-58.0s = 14.0s), CHƯA ĐẠT ngưỡng >20s. Cần quay lại."
+P04_NORMAL_T01,P04,SES01,NORMAL,T01,near_egocentric,30.0,95.4,SETUP_P04,test,NONE,True,"File goc: 3.MOV | Chuan tu nhien, deo gang tay phai truoc"
+P04_NORMAL_T02,P04,SES01,NORMAL,T02,near_egocentric,30.0,100.1,SETUP_P04,test,NONE,True,File goc: 4.MOV | Doi tay deo gang (deo tay trai truoc)
+P04_NORMAL_T03,P04,SES01,NORMAL,T03,near_egocentric,30.0,92.3,SETUP_P04,test,NONE,True,File goc: 5.MOV | Benh nhan nhich/gap cang tay
+P04_NORMAL_T04,P04,SES01,NORMAL,T04,near_egocentric,30.0,78.9,SETUP_P04,test,NONE,True,File goc: 12.MOV | Toc do nhanh (S1/S6 sat khuan khuat mep khung)
+P04_NORMAL_T05,P04,SES01,NORMAL,T05,near_egocentric,30.0,101.8,SETUP_P04,test,NONE,True,"File goc: 6.MOV | Toc do cham, du 6 buoc"
+P04_NORMAL_T06,P04,SES01,NORMAL,T06,near_egocentric,30.0,102.4,SETUP_P04,test,NONE,True,File goc: 8.MOV | Co nhac chinh lai mieng gac bang nhip o S4
+P04_NORMAL_T07,P04,SES01,NORMAL,T07,near_egocentric,30.0,96.0,SETUP_P04,test,NONE,True,File goc: 9.MOV | Dan nhieu mieng bang dinh quanh gac o S5
+P04_NORMAL_T08,P04,SES01,NORMAL,T08,near_egocentric,30.0,102.6,SETUP_P04,test,NONE,True,"File goc: 7.MOV | Lam cham, co khoang nghi ngan giua cac buoc"
+P04_NORMAL_T09,P04,SES01,NORMAL,T09,near_egocentric,30.0,104.9,SETUP_P04,test,NONE,True,File goc: 18.MOV | Doi bo cuc: thung rac dat goc duoi-phai
+P04_NORMAL_T10,P04,SES01,NORMAL,T10,near_egocentric,30.0,104.1,SETUP_P04,test,NONE,True,File goc: 11.MOV | Dua tay lai gan gac roi rut lai khong cham (60s-69.5s)
+P04_E01_T01,P04,SES01,E01,T01,near_egocentric,30.0,101.2,SETUP_P04,test,E01,True,"File goc: 10.MOV | Quen sat khuan tay dau gio (S1), deo gang luon, luot 1"
+P04_E01_T02,P04,SES01,E01,T02,near_egocentric,30.0,107.9,SETUP_P04,test,E01,True,"File goc: 13.MOV | Quen sat khuan tay dau gio (S1), deo gang luon, luot 2"
+P04_E02_T01,P04,SES01,E02,T01,near_egocentric,30.0,53.8,SETUP_P04,test,E02,True,"File goc: 1.MOV | Khong deo gang (bo S2), tay tran cam nhip, luot 1"
+P04_E02_T02,P04,SES01,E02,T02,near_egocentric,30.0,43.4,SETUP_P04,test,E02,True,"File goc: 2.MOV | Khong deo gang (bo S2), tay tran cam nhip, luot 2"
+P04_E03_T01,P04,SES01,E03,T01,near_egocentric,30.0,98.9,SETUP_P04,test,E03,True,"File goc: 14.MOV | Quen lau bong (bo S3), dat gac luon"
+P04_E04_T01,P04,SES01,E04,T01,near_egocentric,30.0,106.8,SETUP_P04,test,E04,True,"File goc: 15.MOV | Sai thu tu: dat gac truoc (54s-58.5s) roi moi lau bong, luot 1"
+P04_E04_T02,P04,SES01,E04,T02,near_egocentric,30.0,118.7,SETUP_P04,test,E04,True,"File goc: 16.MOV | Sai thu tu: dat gac truoc (66s-74s) roi moi lau bong, luot 2"
+P04_E08_T01,P04,SES01,E08,T01,near_egocentric,30.0,125.3,SETUP_P04,test,E08,True,File goc: 17.MOV | Dung yen 29.0s (60.5s-89.5s > 20s) sau khi lau bong

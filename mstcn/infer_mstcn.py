@@ -1,15 +1,7 @@
-"""Script suy luận độc lập MS-TCN cho pipeline End-to-End (YOLO11 -> MS-TCN -> FSM).
-
-Không cần thư mục labels/ (actions.csv, split.csv). Chỉ cần:
-- File features.csv do YOLO11 của Huy sinh ra cho 1 video mới
-- Bộ trọng số trong outputs/: mstcn_best.pt, scaler.joblib, config.json
+"""Script suy luận độc lập MS-TCN cho pipeline End-to-End (YOLO11 -> Tương tác không gian–thời gian -> MS-TCN -> Làm mượt -> FSM).
 
 Cách dùng từ CLI:
-    python infer_mstcn.py path/to/features.csv -o predictions.csv
-
-Cách import trực tiếp trong Streamlit:
-    from infer_mstcn import du_doan_tu_features_csv
-    df_segments = du_doan_tu_features_csv("path/to/features.csv", model_dir="outputs")
+    python infer_mstcn.py path/to/features.csv [-d path/to/detections.csv] -o predictions.csv
 """
 
 import argparse
@@ -20,63 +12,12 @@ import joblib
 import numpy as np
 import pandas as pd
 import torch
-from torch import nn
+
+from b1_du_lieu import tinh_dac_trung_tuong_tac
+from b4_mo_hinh import MSTCN
+from b6_danh_gia import MIN_DURATION_BY_ACTION, SMOOTH_WINDOW, lam_muot_xac_suat, loc_doan_nhieu_ngan
 
 
-# =============================================================================
-# 1. Kiến trúc MS-TCN (khớp chính xác với b4_mo_hinh.py lúc huấn luyện)
-#    Siêu tham số: num_stages=3 (1 đầu + 2 tinh chỉnh), num_layers=6,
-#                  num_f_maps=32, dim=25, num_classes=8, dropout=0.2
-# =============================================================================
-class KhoiThoiGian(nn.Module):
-    def __init__(self, so_kenh, do_gian):
-        super().__init__()
-        self.xu_ly = nn.Sequential(
-            nn.Conv1d(so_kenh, so_kenh, kernel_size=3, padding=do_gian, dilation=do_gian),
-            nn.ReLU(),
-            nn.Conv1d(so_kenh, so_kenh, kernel_size=1),
-            nn.Dropout(0.2),
-        )
-
-    def forward(self, x):
-        return x + self.xu_ly(x)
-
-
-class MotGiaiDoan(nn.Module):
-    def __init__(self, so_dau_vao, so_lop, so_kenh=32):
-        super().__init__()
-        self.mang = nn.Sequential(
-            nn.Conv1d(so_dau_vao, so_kenh, kernel_size=1),
-            *(KhoiThoiGian(so_kenh, 2 ** i) for i in range(6)),
-            nn.Conv1d(so_kenh, so_lop, kernel_size=1),
-        )
-
-    def forward(self, x):
-        return self.mang(x)
-
-
-class MSTCN(nn.Module):
-    def __init__(self, so_dau_vao, so_lop):
-        super().__init__()
-        self.giai_doan_dau = MotGiaiDoan(so_dau_vao, so_lop)
-        self.tinh_chinh = nn.ModuleList([
-            MotGiaiDoan(so_lop, so_lop),
-            MotGiaiDoan(so_lop, so_lop),
-        ])
-
-    def forward(self, x):
-        ket_qua = self.giai_doan_dau(x)
-        cac_giai_doan = [ket_qua]
-        for mang in self.tinh_chinh:
-            xac_suat = torch.softmax(ket_qua, dim=1)
-            ket_qua = mang(xac_suat)
-            cac_giai_doan.append(ket_qua)
-        return torch.stack(cac_giai_doan)
-
-
-# =============================================================================
-# 2. Đọc features.csv của Huy & nạp model/scaler/config
-# =============================================================================
 def tai_mo_hinh(model_dir):
     """Nạp mstcn_best.pt, scaler.joblib và config.json từ thư mục model_dir."""
     model_dir = Path(model_dir)
@@ -87,16 +28,20 @@ def tai_mo_hinh(model_dir):
 
     ten_lop = checkpoint["hanh_dong"]
     cot_dac_trung = checkpoint["cot_dac_trung"]
-    nguong_tin_cay = float(cfg.get("uncertainty_threshold", {}).get("nguong", 0.80))
+    so_kenh = int(checkpoint.get("so_kenh", cfg.get("so_kenh", 64)))
+    so_tang = int(checkpoint.get("so_tang", cfg.get("so_tang", 7)))
+    dropout = float(checkpoint.get("dropout", 0.3))
+    nguong_tin_cay = float(cfg.get("uncertainty_threshold", {}).get("nguong", 0.70))
+    smooth_win = int(cfg.get("smoothing_window", SMOOTH_WINDOW))
+    min_dur = cfg.get("min_duration_by_action", MIN_DURATION_BY_ACTION)
 
-    model = MSTCN(len(cot_dac_trung), len(ten_lop))
+    model = MSTCN(len(cot_dac_trung), len(ten_lop), so_kenh=so_kenh, so_tang=so_tang, dropout=dropout)
     model.load_state_dict(checkpoint["model"])
     model.eval()
-    return model, scaler, ten_lop, cot_dac_trung, nguong_tin_cay
+    return model, scaler, ten_lop, cot_dac_trung, nguong_tin_cay, smooth_win, min_dur
 
 
 def chuan_hoa_bang_features(df):
-    """Chuẩn hóa tên cột time_sec -> time_s và bỏ đuôi .mp4 ở video_id."""
     bang = df.copy()
     if "time_sec" in bang.columns and "time_s" not in bang.columns:
         bang = bang.rename(columns={"time_sec": "time_s"})
@@ -108,18 +53,18 @@ def chuan_hoa_bang_features(df):
     return bang
 
 
-# =============================================================================
-# 3. Suy luận + hậu xử lý gộp đoạn ra predictions.csv
-# =============================================================================
-def du_doan_tu_dataframe(df_features, model_dir="outputs", nguong_tin_cay=None, duration_s=None):
-    """Nhận DataFrame features.csv (1 hoặc nhiều video) -> trả về (df_segments, df_ticks)."""
-    model, scaler, ten_lop, cot_dac_trung, nguong_mac_dinh = tai_mo_hinh(model_dir)
+def du_doan_tu_dataframe(
+    df_features,
+    df_detections=None,
+    model_dir="outputs",
+    nguong_tin_cay=None,
+    duration_s=None,
+):
+    """Nhận DataFrame features.csv (+ detections.csv nếu có) -> trả về (df_segments, df_ticks)."""
+    model, scaler, ten_lop, cot_dac_trung, nguong_mac_dinh, smooth_win, min_dur = tai_mo_hinh(model_dir)
     nguong = nguong_mac_dinh if nguong_tin_cay is None else float(nguong_tin_cay)
 
     bang_all = chuan_hoa_bang_features(df_features)
-    thieu_cot = [c for c in cot_dac_trung if c not in bang_all.columns]
-    if thieu_cot:
-        raise ValueError(f"features.csv thiếu các cột đặc trưng: {thieu_cot}")
 
     cac_moc_list = []
     cac_doan_list = []
@@ -127,26 +72,46 @@ def du_doan_tu_dataframe(df_features, model_dir="outputs", nguong_tin_cay=None, 
     with torch.no_grad():
         for video_id, bang in bang_all.groupby("video_id", sort=True):
             bang = bang.sort_values("time_s").reset_index(drop=True)
-            # Tạo tensor (1, D=25, T) sau khi chuẩn hóa bằng StandardScaler đã fit trên train.
+
+            # Tính đặc trưng tương tác không gian–thời gian nếu chưa có sẵn trong bảng
+            if any(c not in bang.columns for c in cot_dac_trung):
+                det_vid = None
+                if df_detections is not None and not df_detections.empty:
+                    det_all = df_detections.copy()
+                    if "video_id" in det_all.columns:
+                        det_all["video_id"] = det_all["video_id"].astype(str).str.removesuffix(".mp4")
+                        det_vid = det_all[det_all["video_id"] == video_id]
+                    else:
+                        det_vid = det_all
+                bang = tinh_dac_trung_tuong_tac(bang, det_vid)
+
+            thieu_cot = [c for c in cot_dac_trung if c not in bang.columns]
+            if thieu_cot:
+                raise ValueError(f"Thiếu các cột đặc trưng: {thieu_cot}")
+
             x = scaler.transform(bang[cot_dac_trung])
             x_tensor = torch.tensor(x.T, dtype=torch.float32).unsqueeze(0)
 
-            # Lấy logits giai đoạn cuối cùng (8 lớp × T mốc) -> softmax lấy xác suất lớn nhất.
             diem = model(x_tensor)[-1][0]
-            do_tin_cay, ma_lop = diem.softmax(dim=0).max(dim=0)
+            probs_smooth = lam_muot_xac_suat(diem.softmax(dim=0).numpy(), window=smooth_win)
+            ma_lop = probs_smooth.argmax(axis=0)
+            do_tin_cay = probs_smooth.max(axis=0).tolist()
+            nhan_muot = [ten_lop[int(i)] for i in ma_lop.tolist()]
+
+            buoc_thoi_gian = float(bang["time_s"].diff().median()) if len(bang) > 1 else 0.2
+            if not np.isfinite(buoc_thoi_gian) or buoc_thoi_gian <= 0:
+                buoc_thoi_gian = 0.2
+
+            nhan_cuoi = loc_doan_nhieu_ngan(nhan_muot, do_tin_cay, tick_s=buoc_thoi_gian, min_dur_map=min_dur)
 
             bang_moc = pd.DataFrame({
                 "video_id": video_id,
                 "time_s": bang["time_s"].to_numpy(),
-                "action": [ten_lop[i] for i in ma_lop.tolist()],
-                "confidence": do_tin_cay.tolist(),
+                "action": nhan_cuoi,
+                "confidence": do_tin_cay,
                 "total_detections": bang["total_detections"].fillna(0).to_numpy(),
             })
             cac_moc_list.append(bang_moc)
-
-            buoc_thoi_gian = float(bang_moc["time_s"].diff().median()) if len(bang_moc) > 1 else 0.2
-            if not np.isfinite(buoc_thoi_gian) or buoc_thoi_gian <= 0:
-                buoc_thoi_gian = 0.2
 
             bat_dau = 0
             for i in range(1, len(bang_moc) + 1):
@@ -176,30 +141,41 @@ def du_doan_tu_dataframe(df_features, model_dir="outputs", nguong_tin_cay=None, 
     return pd.DataFrame(cac_doan_list), pd.concat(cac_moc_list, ignore_index=True)
 
 
-def du_doan_tu_features_csv(features_csv_path, model_dir="outputs", nguong_tin_cay=None, duration_s=None):
-    """Đọc 1 file features.csv và trả về DataFrame predictions (video_id, start_s, end_s, action, confidence, quality)."""
-    df = pd.read_csv(features_csv_path)
+def du_doan_tu_features_csv(
+    features_csv_path,
+    detections_csv_path=None,
+    model_dir="outputs",
+    nguong_tin_cay=None,
+    duration_s=None,
+):
+    """Đọc features.csv (tự tìm detections.csv cùng thư mục nếu không truyền) và trả về predictions."""
+    feat_path = Path(features_csv_path)
+    df_feat = pd.read_csv(feat_path)
+    det_path = Path(detections_csv_path) if detections_csv_path else feat_path.with_name("detections.csv")
+    df_det = pd.read_csv(det_path) if det_path.is_file() else None
     df_segments, _ = du_doan_tu_dataframe(
-        df, model_dir=model_dir, nguong_tin_cay=nguong_tin_cay, duration_s=duration_s
+        df_feat,
+        df_detections=df_det,
+        model_dir=model_dir,
+        nguong_tin_cay=nguong_tin_cay,
+        duration_s=duration_s,
     )
     return df_segments
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Suy luận MS-TCN từ features.csv ra predictions.csv")
+    parser = argparse.ArgumentParser(description="Suy luận MS-TCN từ features.csv + detections.csv ra predictions.csv")
     parser.add_argument("features_csv", help="Đường dẫn file features.csv do YOLO11 xuất ra")
-    parser.add_argument("-m", "--model-dir", default=str(Path(__file__).resolve().parent / "outputs"),
-                        help="Thư mục chứa mstcn_best.pt, scaler.joblib, config.json")
-    parser.add_argument("-o", "--output", default="predictions_single.csv",
-                        help="Đường dẫn lưu predictions.csv đầu ra")
-    parser.add_argument("--threshold", type=float, default=None,
-                        help="Ghi đè ngưỡng confidence (mặc định đọc từ config.json = 0.80)")
-    parser.add_argument("--duration", type=float, default=None,
-                        help="Thời lượng video thực tế (giây) để chặn end_s không vượt cuối video")
+    parser.add_argument("-d", "--detections-csv", default=None, help="Đường dẫn detections.csv (tự tìm cùng thư mục nếu bỏ trống)")
+    parser.add_argument("-m", "--model-dir", default=str(Path(__file__).resolve().parent / "outputs"))
+    parser.add_argument("-o", "--output", default="predictions_single.csv")
+    parser.add_argument("--threshold", type=float, default=None)
+    parser.add_argument("--duration", type=float, default=None)
     args = parser.parse_args()
 
     df_pred = du_doan_tu_features_csv(
         args.features_csv,
+        detections_csv_path=args.detections_csv,
         model_dir=args.model_dir,
         nguong_tin_cay=args.threshold,
         duration_s=args.duration,

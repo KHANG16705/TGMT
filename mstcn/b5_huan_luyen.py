@@ -3,25 +3,31 @@ from pathlib import Path
 import joblib
 import torch
 import torch.nn.functional as F
-from sklearn.metrics import f1_score
+from sklearn.metrics import accuracy_score, f1_score
 
-from b3_chuoi_video import HANH_DONG, tao_chuoi
 from b1_du_lieu import COT_DAC_TRUNG
+from b3_chuoi_video import HANH_DONG, tao_chuoi
 from b4_mo_hinh import MSTCN
 
 
-# Bước 5: huấn luyện mô hình MS-TCN và lưu checkpoint có Macro-F1 trên validation cao nhất.
+# Bước 5: huấn luyện mô hình MS-TCN với đặc trưng không gian–thời gian,
+# tích lũy gradient, nhiễu nhẹ tăng cường dữ liệu và CosineAnnealingLR.
+
+SO_KENH = 64
+SO_TANG = 7
+DROPOUT = 0.3
+MAX_EPOCHS = 120
+EARLY_STOP_PATIENCE = 30
+ACCUM_STEPS = 4
+NOISE_STD = 0.05
 
 
 def tinh_loss(cac_dau_ra, nhan, trong_so):
     """Loss MS-TCN = trung bình 3 giai đoạn của (CrossEntropy có trọng số + 0.15 * Smoothing Loss)."""
-    loss = 0
+    loss = 0.0
     for diem in cac_dau_ra:
-        # 1) Loss phân loại từng mốc: dùng trọng số nghịch đảo căn tần suất để lớp ngắn vẫn được học.
-        phan_loai = F.cross_entropy(diem, nhan, weight=trong_so)
+        phan_loai = F.cross_entropy(diem, nhan, weight=trong_so, label_smoothing=0.05)
 
-        # 2) Smoothing loss (chuẩn MS-TCN): phạt bình phương hiệu log-xác suất giữa 2 mốc t và t-1
-        # (chặn tối đa ở 16 để không phạt quá gắt ở ranh giới chuyển bước thật).
         log_p = F.log_softmax(diem, dim=1)
         chenh_lech = log_p[:, :, 1:] - log_p[:, :, :-1].detach()
         lam_muot = chenh_lech.square().clamp(max=16).mean()
@@ -33,22 +39,24 @@ def tinh_loss(cac_dau_ra, nhan, trong_so):
 
 @torch.no_grad()
 def cham_validation(model, cac_video, thiet_bi):
-    """Đánh giá Macro-F1 trên tập val (dùng đầu ra giai đoạn cuối cùng [-1])."""
+    """Đánh giá Macro-F1 và Frame Accuracy trên tập val."""
     model.eval()
     nhan_that = []
     du_doan = []
 
     for video in cac_video:
         x = video["x"].unsqueeze(0).to(thiet_bi)
-        diem_cuoi = model(x)[-1]  # Lấy kết quả giai đoạn cuối (giai đoạn tinh chỉnh thứ 2).
+        diem_cuoi = model(x)[-1]
         du_doan.extend(diem_cuoi.argmax(dim=1)[0].cpu().tolist())
         nhan_that.extend(video["y"].tolist())
 
-    return f1_score(
+    f1 = f1_score(
         nhan_that, du_doan,
         labels=list(range(len(HANH_DONG))),
         average="macro", zero_division=0,
     )
+    acc = accuracy_score(nhan_that, du_doan)
+    return float(f1), float(acc)
 
 
 if __name__ == "__main__":
@@ -59,55 +67,69 @@ if __name__ == "__main__":
 
     thu_muc = Path(__file__).resolve().parent / "outputs"
     thu_muc.mkdir(exist_ok=True)
-    # Lưu bộ chuẩn hóa fit trên train để file b6_danh_gia.py dùng lại đồng bộ.
     joblib.dump(scaler, thu_muc / "scaler.joblib")
 
-    model = MSTCN(len(COT_DAC_TRUNG), len(HANH_DONG)).to(thiet_bi)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=0.001)
+    model = MSTCN(
+        len(COT_DAC_TRUNG), len(HANH_DONG),
+        so_kenh=SO_KENH, so_tang=SO_TANG, dropout=DROPOUT,
+    ).to(thiet_bi)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=0.001, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=MAX_EPOCHS, eta_min=1e-5)
 
-    # Trọng số lớp w_c = 1 / sqrt(so_moc_c) tính CHỈ trên tập train để cân bằng lớp dài/ngắn.
+    # Trọng số lớp w_c = 1 / sqrt(so_moc_c) tính CHỈ trên tập train để cân bằng lớp ngắn/dài.
     y_train = torch.cat([video["y"] for video in cac_tap["train"]])
     so_moc = torch.bincount(y_train, minlength=len(HANH_DONG))
     trong_so = so_moc.float().clamp(min=1).rsqrt().to(thiet_bi)
 
-    f1_tot_nhat = -1
+    f1_tot_nhat = -1.0
+    acc_tot_nhat = 0.0
     epoch_tot_nhat = 0
-    print("Đang train trên:", thiet_bi)
+    print(f"Đang train trên: {thiet_bi} | số đặc trưng: {len(COT_DAC_TRUNG)} | train={len(cac_tap['train'])}, val={len(cac_tap['val'])}")
 
-    for epoch in range(1, 101):
+    for epoch in range(1, MAX_EPOCHS + 1):
         model.train()
-        # Xáo trộn thứ tự các video ở mỗi epoch; cập nhật gradient theo từng video (batch=1).
-        for i in torch.randperm(len(cac_tap["train"])).tolist():
+        optimizer.zero_grad()
+        thu_tu = torch.randperm(len(cac_tap["train"])).tolist()
+        for step_idx, i in enumerate(thu_tu, start=1):
             video = cac_tap["train"][i]
             x = video["x"].unsqueeze(0).to(thiet_bi)
             y = video["y"].unsqueeze(0).to(thiet_bi)
 
-            optimizer.zero_grad()
-            loss = tinh_loss(model(x), y, trong_so)
-            loss.backward()
-            # Cắt ngưỡng gradient tại 5.0 để tránh bùng nổ gradient trên chuỗi dài.
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-            optimizer.step()
+            if NOISE_STD > 0:
+                x = x + NOISE_STD * torch.randn_like(x)
 
-        f1 = cham_validation(model, cac_tap["val"], thiet_bi)
+            loss = tinh_loss(model(x), y, trong_so) / ACCUM_STEPS
+            loss.backward()
+
+            if step_idx % ACCUM_STEPS == 0 or step_idx == len(thu_tu):
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+                optimizer.step()
+                optimizer.zero_grad()
+
+        scheduler.step()
+        f1, acc = cham_validation(model, cac_tap["val"], thiet_bi)
         if f1 > f1_tot_nhat:
             f1_tot_nhat = f1
+            acc_tot_nhat = acc
             epoch_tot_nhat = epoch
             torch.save({
                 "model": model.state_dict(),
                 "hanh_dong": HANH_DONG,
                 "cot_dac_trung": COT_DAC_TRUNG,
+                "so_kenh": SO_KENH,
+                "so_tang": SO_TANG,
+                "dropout": DROPOUT,
                 "epoch": epoch,
                 "val_macro_f1": float(f1),
+                "val_frame_acc": float(acc),
             }, thu_muc / "mstcn_best.pt")
 
-        if epoch == 1 or epoch % 10 == 0:
-            print(f"Epoch {epoch:3d} | val macro-F1 = {f1:.4f}")
+        if epoch == 1 or epoch % 10 == 0 or epoch == epoch_tot_nhat:
+            print(f"Epoch {epoch:3d} | val macro-F1 = {f1:.4f} | val acc = {acc:.4f}")
 
-        # Early stopping: dừng sớm nếu 25 epoch liên tiếp val macro-F1 không cải thiện.
-        if epoch - epoch_tot_nhat >= 25:
+        if epoch - epoch_tot_nhat >= EARLY_STOP_PATIENCE:
             break
 
     print(f"Epoch tốt nhất: {epoch_tot_nhat}")
-    print(f"Validation macro-F1 tốt nhất: {f1_tot_nhat:.4f}")
+    print(f"Validation macro-F1 tốt nhất: {f1_tot_nhat:.4f} | Frame Acc: {acc_tot_nhat:.4f}")
     print("Đã lưu:", thu_muc / "mstcn_best.pt")
