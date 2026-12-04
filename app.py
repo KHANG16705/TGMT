@@ -19,6 +19,7 @@ from typing import Any
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 from detection.yolo_extractor import (
     DEFAULT_CONFIDENCE,
@@ -28,6 +29,7 @@ from detection.yolo_extractor import (
 )
 from fsm import FSMConfig, load_config, run_fsm_with_trace
 from pipeline.evaluation import SOPStepStatus, build_sop_checklist, evaluate_dataset
+from pipeline.playback import build_playback_html, build_playback_snapshots
 from pipeline.runner import PipelineResult, run_end_to_end_from_bytes, run_end_to_end_pipeline
 from pipeline.ui_helpers import (
     PROJECT_DIR,
@@ -404,10 +406,35 @@ def _render_live_video_tab(
         f"Tổng vật thể YOLO11: `{result.total_detections}` · Thiết bị: `{result.device.upper()}`"
     )
 
+    st.markdown("**Phát video và xác nhận các bước theo thời gian**")
+    playback_bytes = source_video_bytes
+    playback_name = result.video_name
+    if result.overlay_video_bytes:
+        view_choice = st.radio(
+            "Chế độ xem video", ["Video gốc", "Video vẽ khung YOLO11"],
+            horizontal=True, key="e2e_video_view_mode",
+        )
+        if view_choice == "Video vẽ khung YOLO11":
+            playback_bytes = result.overlay_video_bytes
+            playback_name = "overlay" + result.overlay_video_ext
+    if playback_bytes:
+        snapshots = build_playback_snapshots(
+            result.video_id, predictions_df_to_segments(result.predictions_df),
+            result.duration_s, runtime_config, raw_config,
+        )
+        components.html(
+            build_playback_html(playback_bytes, playback_name, snapshots),
+            height=680, scrolling=True,
+        )
+    st.caption(
+        "Bấm phát để checklist tự cập nhật; tạm dừng hoặc tua video để kiểm tra từng bước. "
+        "Video được phân tích trước khi phát lại kết quả."
+    )
+
     max_time = max(0.0, float(result.duration_s))
     selected_time = (
         st.slider(
-            "Thời điểm kiểm tra tiến độ SOP & timeline (giây)",
+            "Mốc xem chi tiết trên timeline (độc lập với trình phát, giây)",
             min_value=0.0,
             max_value=max_time,
             value=max_time,
@@ -418,34 +445,11 @@ def _render_live_video_tab(
         else 0.0
     )
 
-    left_col, right_col = st.columns([1.05, 1.45])
-    with left_col:
-        st.markdown("**Trình phát video**")
-        if result.overlay_video_bytes:
-            view_choice = st.radio(
-                "Chế độ xem video",
-                ["Video gốc", "Video vẽ khung YOLO11"],
-                horizontal=True,
-                key="e2e_video_view_mode",
-            )
-            if view_choice == "Video vẽ khung YOLO11":
-                st.video(result.overlay_video_bytes)
-            elif source_video_bytes is not None:
-                st.video(source_video_bytes)
-        elif source_video_bytes is not None:
-            st.video(source_video_bytes)
-
+    with st.expander("Kiểm tra chi tiết tại mốc thời gian đã chọn", expanded=False):
         checklist = build_sop_checklist(
-            video_id=result.video_id,
-            time_s=selected_time,
-            alerts=live_alerts,
-            traces=live_traces,
-            config=runtime_config,
-            raw_config=raw_config,
+            result.video_id, selected_time, live_alerts, live_traces, runtime_config, raw_config,
         )
         _render_sop_checklist(checklist)
-
-    with right_col:
         pred_fields = {
             "video_id": "video_id",
             "start_time": "start_s",

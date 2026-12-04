@@ -329,6 +329,7 @@ def _process_video(
     config: FSMConfig,
     action_index: dict[str, int],
     wrong_order_pairs: set[tuple[str, str]],
+    finalize: bool = True,
 ) -> tuple[list[Alert], list[FSMTrace]]:
     """Chạy máy trạng thái cho một video duy nhất và trả về (cảnh báo, vết trạng thái)."""
     alerts: list[Alert] = []
@@ -605,7 +606,7 @@ def _process_video(
         record_trace(start_s, end_s, action, expected_before, observation_status, sufficient)
 
     # Nếu hết video mà hành động làm sớm vẫn chưa có bước đang chờ quay lại -> xác nhận E03 (Bỏ bước).
-    if pending_wrong_order is not None:
+    if finalize and pending_wrong_order is not None:
         alerts.append(
             (
                 config.alert_types["skipped_step"],
@@ -622,7 +623,7 @@ def _process_video(
 
 
 def _process_fsm(
-    segments: Iterable[Segment], config: FSMConfig | None = None
+    segments: Iterable[Segment], config: FSMConfig | None = None, *, finalize: bool = True
 ) -> tuple[list[Alert], list[FSMTrace]]:
     """Xử lý độc lập từng video và trả về toàn bộ cảnh báo kèm trace trạng thái."""
     if config is None:
@@ -643,7 +644,7 @@ def _process_fsm(
         if not rows:
             continue
         video_alerts, video_traces = _process_video(
-            video_id, rows, config, action_index, wrong_order_pairs
+            video_id, rows, config, action_index, wrong_order_pairs, finalize
         )
         alerts.extend(video_alerts)
         traces.extend(video_traces)
@@ -658,7 +659,7 @@ def run_fsm(segments: Iterable[Segment], config: FSMConfig | None = None) -> lis
 
 
 def run_fsm_with_trace(
-    segments: Iterable[Segment], config: FSMConfig | None = None
+    segments: Iterable[Segment], config: FSMConfig | None = None, *, finalize: bool = True
 ) -> tuple[list[Alert], list[FSMTrace]]:
-    """Chạy FSM và trả về đồng thời cảnh báo cùng trace trạng thái cho giao diện."""
-    return _process_fsm(segments, config)
+    """Trả cảnh báo và trace; finalize=False khi video chưa kết thúc."""
+    return _process_fsm(segments, config, finalize=finalize)

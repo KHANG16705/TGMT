@@ -133,6 +133,10 @@ Nếu muốn dùng video mẫu chọn nhanh ở Tab 1, tạo thư mục `sample_
 streamlit run app.py
 ```
 
+Sau khi phân tích ở Tab 1, bấm phát video: checklist S1–S6 và cảnh báo tự cập nhật theo thời điểm đang xem (5 Hz). Tạm dừng giữ nguyên trạng thái; tua lùi/tiến cập nhật lại checklist. Bước chỉ được xác nhận hoàn thành khi đã qua cuối đoạn. Mục timeline riêng bên dưới dùng để kiểm tra chi tiết.
+
+Đây là phát lại kết quả sau khi phân tích toàn bộ video bằng YOLO11/MS-TCN, chưa phải suy luận trực tiếp từ camera.
+
 ### Chạy FSM qua dòng lệnh (CLI)
 ```bash
 # Chạy trên actions.csv mặc định
