@@ -1,0 +1,119 @@
+{
+  "video_id": "P04_E08_T01.mp4",
+  "source_video": "P04_E08_T01.mp4.MOV",
+  "source_path": "C:\\Users\\PC1\\Downloads\\thigiacmaytinhfinal\\data\\03_video_quy_trinh\\P04_E08_T01.mp4.MOV",
+  "duration_sec_approx": 125.325,
+  "source_frame_count": 7517,
+  "source_fps": 59.9721,
+  "source_resolution_px": [
+    1920,
+    1080
+  ],
+  "sample_hz": 5.0,
+  "confidence_threshold": 0.35,
+  "nms_iou_threshold": 0.45,
+  "class_order": [
+    {
+      "class_id": 0,
+      "class_name": "bare_hand",
+      "column_prefix": "bare_hand"
+    },
+    {
+      "class_id": 1,
+      "class_name": "cotton_ball",
+      "column_prefix": "cotton_ball"
+    },
+    {
+      "class_id": 2,
+      "class_name": "gauze",
+      "column_prefix": "gauze"
+    },
+    {
+      "class_id": 3,
+      "class_name": "gloved_hand",
+      "column_prefix": "gloved_hand"
+    },
+    {
+      "class_id": 4,
+      "class_name": "medical_forceps",
+      "column_prefix": "medical_forceps"
+    },
+    {
+      "class_id": 5,
+      "class_name": "medical_tape",
+      "column_prefix": "medical_tape"
+    },
+    {
+      "class_id": 6,
+      "class_name": "sanitizer_bottle",
+      "column_prefix": "sanitizer_bottle"
+    },
+    {
+      "class_id": 7,
+      "class_name": "waste_bin",
+      "column_prefix": "waste_bin"
+    }
+  ],
+  "coordinate_units": {
+    "x1_px, y1_px, x2_px, y2_px": "Pixel trên khung hình video gốc (góc trên-trái là 0,0).",
+    "x_center_norm, y_center_norm, width_norm, height_norm": "Chuẩn hóa về đoạn [0, 1] theo kích thước khung hình gốc."
+  },
+  "time_calculation": "Ưu tiên mốc thời gian thực CAP_PROP_POS_MSEC khi đơn điệu (7517 khung), dự phòng frame_idx / source_fps (0 khung). Lưới features.csv lấy đều tại t = tick_idx / sample_hz.",
+  "absent_value_policy": "Khi không phát hiện vật thể thuộc lớp ở mốc thời gian đó: <lop>_count = 0, <lop>_max_conf = 0.0000, <lop>_present = 0.",
+  "video_overlay_policy": "Tốc độ phát và thời lượng video_xem_lai giữ đúng theo source_fps gốc; giữa hai mốc lấy mẫu dữ liệu, khung dự đoán gần nhất được giữ nguyên để hiển thị.",
+  "model_info": {
+    "pt_path": "C:\\Users\\PC1\\Downloads\\thigiacmaytinhfinal\\runs\\train\\train_20261203_132635\\weights\\best.pt",
+    "pt_name": "best.pt",
+    "run_tag": "train_20261203_132635",
+    "sha256_short": "43ef2cec431e"
+  },
+  "features_columns": [
+    "video_id",
+    "tick_idx",
+    "time_sec",
+    "source_frame_idx",
+    "total_detections",
+    "bare_hand_count",
+    "bare_hand_max_conf",
+    "bare_hand_present",
+    "cotton_ball_count",
+    "cotton_ball_max_conf",
+    "cotton_ball_present",
+    "gauze_count",
+    "gauze_max_conf",
+    "gauze_present",
+    "gloved_hand_count",
+    "gloved_hand_max_conf",
+    "gloved_hand_present",
+    "medical_forceps_count",
+    "medical_forceps_max_conf",
+    "medical_forceps_present",
+    "medical_tape_count",
+    "medical_tape_max_conf",
+    "medical_tape_present",
+    "sanitizer_bottle_count",
+    "sanitizer_bottle_max_conf",
+    "sanitizer_bottle_present",
+    "waste_bin_count",
+    "waste_bin_max_conf",
+    "waste_bin_present"
+  ],
+  "detections_columns": [
+    "video_id",
+    "source_video",
+    "tick_idx",
+    "time_sec",
+    "frame_idx",
+    "class_id",
+    "class_name",
+    "confidence",
+    "x1_px",
+    "y1_px",
+    "x2_px",
+    "y2_px",
+    "x_center_norm",
+    "y_center_norm",
+    "width_norm",
+    "height_norm"
+  ]
+}
