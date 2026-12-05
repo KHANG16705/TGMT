@@ -1,7 +1,0 @@
-video_id,participant_id,scenario_code,split,notes
-P01_NORMAL_T01,P01,NORMAL,train,Clip chuan 1 dung de huan luyen mau cho YOLO11 va MS-TCN
-P01_NORMAL_T02,P01,NORMAL,val,Clip chuan 2 dung de kiem thu do on dinh tren quy trinh dung
-P01_E01_T01,P01,E01,train,Clip loi bo qua rua tay S1 dung de doi chieu dac trung (cuoi S3 co thao tac bo bong vao hop phai ngoai pham vi ma loi E01-E06)
-P01_E02_T01,P01,E02,val,Clip loi quen deo gang S2 dung de kiem thu luat FSM
-P01_E04_T01,P01,E04,test,Clip loi sai thu tu dat gac S4 truoc khi lau vet thuong S3 dung de test luong canh bao
-P01_E05_T01,P01,E05,test,Clip loi bo deo gang S2 va cham tay tran truc tiep vao gac/vet thuong (E02;E05) dung de test phat hien loi

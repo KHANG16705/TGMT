@@ -45,7 +45,7 @@ YOLO_CLASSES: tuple[str, ...] = (
     "waste_bin",
 )
 
-# Đúng thứ tự 25 cột đặc trưng đầu vào mà MS-TCN của Mạnh đã fit StandardScaler.
+# Đúng thứ tự 25 cột đặc trưng cơ bản đầu vào từ features.csv của Huy.
 FEATURE_COLUMNS: tuple[str, ...] = (
     "total_detections",
     *(
@@ -57,6 +57,26 @@ FEATURE_COLUMNS: tuple[str, ...] = (
             f"{class_name}_present",
         )
     ),
+)
+
+# Đúng thứ tự 16 cột trong detections.csv của Huy (dùng cho 21 đặc trưng tương tác MS-TCN).
+DETECTION_COLUMNS: tuple[str, ...] = (
+    "video_id",
+    "source_video",
+    "tick_idx",
+    "time_sec",
+    "frame_idx",
+    "class_id",
+    "class_name",
+    "confidence",
+    "x1_px",
+    "y1_px",
+    "x2_px",
+    "y2_px",
+    "x_center_norm",
+    "y_center_norm",
+    "width_norm",
+    "height_norm",
 )
 
 # Bảng màu BGR cố định theo mã lớp (giữ đồng bộ với src/config.py của Huy).
@@ -88,6 +108,7 @@ class FeatureBundle:
     total_frames: int
     total_detections: int
     features_df: pd.DataFrame
+    detections_df: pd.DataFrame | None = None
     overlay_video_path: Path | None = None
 
 
@@ -420,6 +441,7 @@ def extract_features(
         estimated_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
 
         feature_vectors: list[list[float]] = []
+        detection_rows: list[dict[str, Any]] = []
         tick_indices: list[int] = []
         timestamps: list[float] = []
         sampled_frame_indices: list[int] = []
@@ -475,10 +497,35 @@ def extract_features(
 
                 target_end_tick = max(next_tick_idx, due_tick)
                 for tick in range(next_tick_idx, target_end_tick + 1):
+                    tick_time = round(tick / sample_hz, 4)
                     tick_indices.append(tick)
-                    timestamps.append(round(tick / sample_hz, 4))
+                    timestamps.append(round(tick_time, 3))
                     sampled_frame_indices.append(frame_idx)
                     feature_vectors.append(list(vector))
+
+                    # Khớp đúng hành vi src/predictor.py của Huy: chỉ ghi detections.csv ở tick == target_end_tick.
+                    if tick == target_end_tick:
+                        for box in last_boxes:
+                            detection_rows.append(
+                                {
+                                    "video_id": resolved_video_id,
+                                    "source_video": path.name,
+                                    "tick_idx": tick,
+                                    "time_sec": round(tick_time, 3),
+                                    "frame_idx": frame_idx,
+                                    "class_id": int(box["class_id"]),
+                                    "class_name": str(box["class_name"]),
+                                    "confidence": round(float(box["confidence"]), 4),
+                                    "x1_px": round(float(box["x1"]), 2),
+                                    "y1_px": round(float(box["y1"]), 2),
+                                    "x2_px": round(float(box["x2"]), 2),
+                                    "y2_px": round(float(box["y2"]), 2),
+                                    "x_center_norm": round(float(box["x_center_norm"]), 6),
+                                    "y_center_norm": round(float(box["y_center_norm"]), 6),
+                                    "width_norm": round(float(box["width_norm"]), 6),
+                                    "height_norm": round(float(box["height_norm"]), 6),
+                                }
+                            )
 
                 next_tick_idx = target_end_tick + 1
 
@@ -520,6 +567,8 @@ def extract_features(
     features_df.insert(0, "tick_idx", tick_indices)
     features_df.insert(0, "video_id", resolved_video_id)
 
+    detections_df = pd.DataFrame(detection_rows, columns=list(DETECTION_COLUMNS))
+
     if progress_callback is not None:
         progress_callback(1.0, f"YOLO11 hoàn tất: {len(timestamps_array)} mốc ({duration_s:.1f}s)")
 
@@ -536,5 +585,6 @@ def extract_features(
         total_frames=frame_idx,
         total_detections=total_detections,
         features_df=features_df,
+        detections_df=detections_df,
         overlay_video_path=actual_overlay_path,
     )
