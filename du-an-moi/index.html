@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đánh giá quy trình 6 bước — Nạp & Phân tích video</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --primary-soft: #eff6ff;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --ok-border: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-text: #92400e;
+      --warn-border: #fde68a;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+      --err-border: #fecaca;
+      --err-badge: #dc2626;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .app {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 20px 40px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+
+    .title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .eyebrow {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-soft);
+    }
+
+    .title-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .video-id-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* Topbar Actions & Source Toggle */
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .analyze-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid #bfdbfe;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 14px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .analyze-link:hover {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .analyze-link:focus-visible {
+      outline: 3px solid rgba(29, 78, 216, 0.4);
+      outline-offset: 2px;
+    }
+
+    /* Unified Upload Panel */
+    .upload-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .upload-panel[hidden] {
+      display: none;
+    }
+
+    .upload-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .upload-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .upload-dropzone {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--surface-subtle);
+      padding: 16px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .upload-dropzone.is-dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .upload-file-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 220px;
+      flex: 1;
+    }
+
+    .upload-file-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .upload-file-hint {
+      font-size: 12.5px;
+      color: var(--text-soft);
+    }
+
+    .upload-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-label input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .threshold-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+    }
+
+    .threshold-control input[type="range"] {
+      width: 120px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .threshold-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 700;
+      color: var(--primary);
+      min-width: 36px;
+      text-align: right;
+    }
+
+    .primary-btn {
+      appearance: none;
+      border: none;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .progress-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .progress-wrap[hidden] {
+      display: none;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .upload-alert {
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      font-size: 13.5px;
+      border: 1px solid var(--err-border);
+      background: var(--err-bg);
+      color: var(--err-text);
+    }
+
+    .upload-alert[hidden] {
+      display: none;
+    }
+
+    .tech-details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tech-details[hidden] {
+      display: none;
+    }
+
+    .tech-details summary {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .tech-meta {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .segments-table-wrap {
+      margin-top: 12px;
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .segments-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .segments-table th,
+    .segments-table td {
+      padding: 7px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .segments-table th {
+      background: var(--surface-subtle);
+      color: var(--text-soft);
+      font-weight: 600;
+    }
+
+    .source-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .source-toggle {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .source-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .source-btn:hover {
+      color: var(--text);
+    }
+
+    .source-btn[aria-pressed="true"] {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+    }
+
+    .source-btn:focus-visible,
+    .replay-btn:focus-visible,
+    .action-btn:focus-visible {
+      outline: 3px solid rgba(29, 78, 216, 0.4);
+      outline-offset: 2px;
+    }
+
+    /* Main Grid */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* Video Panel */
+    .video-panel {
+      position: sticky;
+      top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+
+    .video-stage {
+      position: relative;
+      background: #0b1120;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #000;
+    }
+
+    .video-error {
+      display: none;
+      position: absolute;
+      inset: 0;
+      padding: 24px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 10px;
+    }
+
+    .video-error.visible {
+      display: flex;
+    }
+
+    .video-error strong {
+      font-size: 16px;
+      color: #fca5a5;
+    }
+
+    .video-error p {
+      margin: 0;
+      font-size: 14px;
+      color: #cbd5e1;
+      max-width: 420px;
+    }
+
+    .video-footer {
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .playback-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .time-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      color: var(--text-muted);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+    }
+
+    .interval-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 13px;
+    }
+
+    .interval-banner[hidden] {
+      display: none;
+    }
+
+    .interval-banner-text {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--primary);
+      flex-shrink: 0;
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .action-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .action-btn:hover {
+      background: var(--surface-subtle);
+    }
+
+    /* Summary Strip */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stat-card {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-soft);
+      font-weight: 500;
+    }
+
+    .stat-value {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .stat-card.ok .stat-value { color: var(--ok-text); }
+    .stat-card.err .stat-value { color: var(--err-text); }
+    .stat-card.warn .stat-value { color: var(--warn-text); }
+
+    /* Steps Panel */
+    .steps-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .source-caption {
+      font-size: 13px;
+      color: var(--text-soft);
+    }
+
+    .error-callout {
+      background: var(--err-bg);
+      border: 1px solid var(--err-border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      color: var(--err-text);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .error-callout[hidden] {
+      display: none;
+    }
+
+    .error-callout-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .steps-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .step-card.is-error {
+      border-color: var(--err-border);
+      box-shadow: 0 2px 10px rgba(220, 38, 38, 0.08);
+    }
+
+    .step-card.is-playing {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+    }
+
+    .step-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .step-title-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .step-id {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .step-name {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .error-code-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--err-badge);
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .status-ok {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: var(--ok-border);
+    }
+
+    .status-warn {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border-color: var(--warn-border);
+    }
+
+    .status-err {
+      background: var(--err-bg);
+      color: var(--err-text);
+      border-color: var(--err-border);
+    }
+
+    .step-reason {
+      margin: 0 0 12px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .step-error-meta {
+      margin: -6px 0 12px;
+      font-size: 12.5px;
+      color: var(--err-text);
+      font-weight: 500;
+    }
+
+    .replay-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .replay-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-soft);
+      margin-right: 2px;
+    }
+
+    .replay-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-subtle);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .replay-btn:hover {
+      background: var(--primary-soft);
+      border-color: #93c5fd;
+      color: var(--primary-hover);
+    }
+
+    .replay-btn[aria-pressed="true"] {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .replay-empty {
+      font-size: 12.5px;
+      color: var(--text-soft);
+      font-style: italic;
+    }
+
+    /* State boxes (loading / error / empty) */
+    .state-box {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 28px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .state-box.state-error {
+      border-style: solid;
+      border-color: var(--err-border);
+      background: var(--err-bg);
+      color: var(--err-text);
+    }
+
+    .state-box p {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .video-panel {
+        position: static;
+      }
+    }
+
+    @media (max-width: 540px) {
+      .app {
+        padding: 12px 12px 32px;
+      }
+
+      .topbar {
+        padding: 14px;
+      }
+
+      .topbar-actions {
+        width: 100%;
+      }
+
+      .analyze-link {
+        width: 100%;
+      }
+
+      .source-toggle {
+        width: 100%;
+      }
+
+      .source-btn {
+        flex: 1;
+        text-align: center;
+      }
+
+      .summary-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="title-group">
+        <span class="eyebrow">Chăm sóc vết thương</span>
+        <div class="title-row">
+          <h1>Đánh giá quy trình 6 bước</h1>
+          <span class="video-id-pill" id="videoIdBadge" hidden></span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button
+          type="button"
+          class="analyze-link"
+          id="btnToggleUpload"
+          aria-expanded="true"
+        >
+          Nạp video mới
+        </button>
+      </div>
+    </header>
+
+    <section class="upload-panel" id="uploadPanel" aria-label="Nạp và phân tích video mới">
+      <div class="upload-header">
+        <h2>Nạp video thực hành để phân tích trực tiếp</h2>
+        <span class="source-caption">Hỗ trợ .mp4, .mov, .avi, .mkv, .webm · Tối đa 2 GB · Chạy YOLO11 + MS-TCN</span>
+      </div>
+
+      <div class="upload-dropzone" id="uploadDropzone">
+        <div class="upload-file-info">
+          <span class="upload-file-name" id="selectedFileName">Chưa chọn tệp video nào</span>
+          <span class="upload-file-hint" id="selectedFileHint">
+            Kéo thả tệp vào đây hoặc bấm "Chọn video" — kết quả phân tích 6 bước sẽ hiển thị ngay bên dưới.
+          </span>
+        </div>
+        <input
+          type="file"
+          id="videoFileInput"
+          accept=".mp4,.mov,.avi,.mkv,.webm,video/*"
+          hidden
+        />
+        <button type="button" class="action-btn" id="btnPickFile">Chọn video…</button>
+      </div>
+
+      <div class="upload-controls">
+        <label class="checkbox-label">
+          <input type="checkbox" id="chkFullClip" />
+          <span>Video ghi trọn bài thực hành từ đầu đến hết (không bị cắt đầu/đuôi)</span>
+        </label>
+        <label class="threshold-control" for="rngConfidence" title="Hạ ngưỡng để nhận nhiều đoạn hơn; nâng ngưỡng để chấm chặt hơn">
+          <span>Ngưỡng tin cậy:</span>
+          <input type="range" id="rngConfidence" min="0.40" max="0.95" step="0.05" value="0.60" />
+          <span class="threshold-value" id="lblConfidence">0.60</span>
+        </label>
+        <button type="button" class="primary-btn" id="btnStartAnalyze" disabled>
+          Phân tích video
+        </button>
+      </div>
+
+      <div class="progress-wrap" id="analyzeProgressWrap" hidden>
+        <div class="progress-track">
+          <div class="progress-fill" id="analyzeProgressFill"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="analyzeProgressText">Đang chuẩn bị...</span>
+          <span id="analyzeProgressPct">0%</span>
+        </div>
+      </div>
+
+      <div class="upload-alert" id="uploadErrorAlert" role="alert" hidden></div>
+    </section>
+
+    <main class="layout" id="analysisLayout" hidden>
+      <!-- Video Player Column -->
+      <section class="video-panel" aria-label="Trình phát video">
+        <div class="video-stage">
+          <video
+            id="reviewVideo"
+            controls
+            preload="metadata"
+            playsinline
+            aria-label="Video quy trình đã nạp"
+          >
+            Trình duyệt của bạn không hỗ trợ phát video HTML5.
+          </video>
+
+          <div class="video-error" id="videoError" role="alert">
+            <strong>Không thể phát video xem trước</strong>
+            <p>
+              Vui lòng thử tải lại hoặc kiểm tra định dạng video đã nạp.
+            </p>
+            <button type="button" class="action-btn" id="btnRetryVideo">Thử tải lại video</button>
+          </div>
+        </div>
+
+        <div class="video-footer">
+          <div class="playback-bar">
+            <span class="time-readout" id="timeReadout" aria-label="Thời gian hiện tại của video">
+              00:00.0 / --:--.-
+            </span>
+            <span class="source-caption" id="videoHint">
+              Chọn một đoạn thời gian ở cột bên để phát lại và tự dừng.
+            </span>
+          </div>
+
+          <div class="interval-banner" id="intervalBanner" hidden>
+            <div class="interval-banner-text">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span id="intervalBannerLabel">Đang phát đoạn chọn</span>
+            </div>
+            <button type="button" class="action-btn" id="btnStopInterval">Dừng đoạn</button>
+          </div>
+
+          <div class="summary-strip" aria-label="Tóm tắt kết quả các bước">
+            <div class="stat-card ok">
+              <span class="stat-label">Đạt</span>
+              <span class="stat-value" id="statOk">0</span>
+            </div>
+            <div class="stat-card err">
+              <span class="stat-label">Có lỗi</span>
+              <span class="stat-value" id="statErr">0</span>
+            </div>
+            <div class="stat-card warn">
+              <span class="stat-label">Chưa đủ bằng chứng</span>
+              <span class="stat-value" id="statWarn">0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Steps Review Column -->
+      <section class="steps-panel" aria-label="Danh sách 6 bước đánh giá">
+        <div class="panel-header">
+          <h2>Chi tiết 6 bước</h2>
+          <span class="source-caption" id="sourceCaption">Chưa có video</span>
+        </div>
+
+        <div class="error-callout" id="errorCallout" role="region" aria-label="Lỗi được ghi nhận" hidden></div>
+
+        <div id="stepsContainer" aria-live="polite">
+          <div class="state-box">
+            <p>Chọn tệp video ở khung trên và bấm <strong>Phân tích video</strong> để xem kết quả 6 bước.</p>
+          </div>
+        </div>
+
+        <details class="tech-details" id="techDetails" hidden>
+          <summary>Dữ liệu kỹ thuật, bảng đoạn hành động và tải CSV</summary>
+          <div class="tech-meta">
+            <span id="techMetaText"></span>
+            <a class="action-btn" id="btnDownloadCsv" href="#" download>Tải predictions.csv</a>
+          </div>
+          <div class="segments-table-wrap">
+            <table class="segments-table">
+              <thead>
+                <tr>
+                  <th>Bắt đầu</th>
+                  <th>Kết thúc</th>
+                  <th>Hành động</th>
+                  <th>Độ tin cậy</th>
+                  <th>Chất lượng</th>
+                </tr>
+              </thead>
+              <tbody id="segmentsTableBody"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <div class="sr-only" id="liveRegion" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    (function () {
+      let activeReplay = null; // { stepId, index, start_s, end_s, key }
+      let selectedFile = null;
+      let uploadedJob = null; // { job_id, result, full_clip }
+      let isAnalyzing = false;
+      let activeVideoSrc = "";
+
+      const analysisLayout = document.getElementById("analysisLayout");
+      const video = document.getElementById("reviewVideo");
+      const videoIdBadge = document.getElementById("videoIdBadge");
+      const videoError = document.getElementById("videoError");
+      const btnRetryVideo = document.getElementById("btnRetryVideo");
+      const timeReadout = document.getElementById("timeReadout");
+      const intervalBanner = document.getElementById("intervalBanner");
+      const intervalBannerLabel = document.getElementById("intervalBannerLabel");
+      const btnStopInterval = document.getElementById("btnStopInterval");
+      const btnToggleUpload = document.getElementById("btnToggleUpload");
+      const uploadPanel = document.getElementById("uploadPanel");
+      const uploadDropzone = document.getElementById("uploadDropzone");
+      const videoFileInput = document.getElementById("videoFileInput");
+      const btnPickFile = document.getElementById("btnPickFile");
+      const selectedFileName = document.getElementById("selectedFileName");
+      const selectedFileHint = document.getElementById("selectedFileHint");
+      const chkFullClip = document.getElementById("chkFullClip");
+      const rngConfidence = document.getElementById("rngConfidence");
+      const lblConfidence = document.getElementById("lblConfidence");
+      const btnStartAnalyze = document.getElementById("btnStartAnalyze");
+      const analyzeProgressWrap = document.getElementById("analyzeProgressWrap");
+      const analyzeProgressFill = document.getElementById("analyzeProgressFill");
+      const analyzeProgressText = document.getElementById("analyzeProgressText");
+      const analyzeProgressPct = document.getElementById("analyzeProgressPct");
+      const uploadErrorAlert = document.getElementById("uploadErrorAlert");
+      const sourceCaption = document.getElementById("sourceCaption");
+      const errorCallout = document.getElementById("errorCallout");
+      const stepsContainer = document.getElementById("stepsContainer");
+      const techDetails = document.getElementById("techDetails");
+      const techMetaText = document.getElementById("techMetaText");
+      const btnDownloadCsv = document.getElementById("btnDownloadCsv");
+      const segmentsTableBody = document.getElementById("segmentsTableBody");
+      const statOk = document.getElementById("statOk");
+      const statErr = document.getElementById("statErr");
+      const statWarn = document.getElementById("statWarn");
+      const liveRegion = document.getElementById("liveRegion");
+
+      function announce(message) {
+        liveRegion.textContent = "";
+        requestAnimationFrame(() => {
+          liveRegion.textContent = message;
+        });
+      }
+
+      function formatTime(seconds) {
+        if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+          return "--:--.-";
+        }
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds - mins * 60;
+        const mm = String(mins).padStart(2, "0");
+        const ss = secs.toFixed(1).padStart(4, "0");
+        return `${mm}:${ss}`;
+      }
+
+      function updateTimeReadout() {
+        const cur = formatTime(video.currentTime || 0);
+        const dur = Number.isFinite(video.duration) ? formatTime(video.duration) : "--:--.-";
+        timeReadout.textContent = `${cur} / ${dur}`;
+      }
+
+      function getStatusClass(status) {
+        if (status === "Đạt") return "status-ok";
+        if (status === "Có lỗi") return "status-err";
+        return "status-warn";
+      }
+
+      function clearActiveReplay(pauseVideo) {
+        activeReplay = null;
+        intervalBanner.hidden = true;
+        if (pauseVideo && !video.paused) {
+          video.pause();
+        }
+        syncReplayButtonStates();
+      }
+
+      function syncReplayButtonStates() {
+        const buttons = stepsContainer.querySelectorAll(".replay-btn");
+        buttons.forEach((btn) => {
+          const isMatch = activeReplay && btn.dataset.replayKey === activeReplay.key;
+          btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        });
+
+        const cards = stepsContainer.querySelectorAll(".step-card");
+        cards.forEach((card) => {
+          const isPlaying = activeReplay && card.dataset.stepId === activeReplay.stepId;
+          card.classList.toggle("is-playing", Boolean(isPlaying));
+        });
+      }
+
+      function playInterval(stepId, stepName, index, startS, endS) {
+        const start = Number(startS);
+        const end = Number(endS);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+          announce("Khoảng thời gian xem lại không hợp lệ.");
+          return;
+        }
+
+        const key = `${stepId}:${index}`;
+        activeReplay = { stepId, stepName, index, start_s: start, end_s: end, key };
+
+        intervalBannerLabel.textContent =
+          `Đang phát ${stepId} (${stepName}): ${formatTime(start)} – ${formatTime(end)}`;
+        intervalBanner.hidden = false;
+        syncReplayButtonStates();
+
+        const startPlayback = () => {
+          video.currentTime = start;
+          const playPromise = video.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => {
+              announce("Không thể tự động phát video. Vui lòng nhấn phát trên trình phát.");
+            });
+          }
+          announce(`Đang phát lại bước ${stepId}, từ ${start.toFixed(1)} giây đến ${end.toFixed(1)} giây.`);
+        };
+
+        if (video.readyState >= 1) {
+          startPlayback();
+        } else {
+          video.addEventListener("loadedmetadata", startPlayback, { once: true });
+          video.load();
+        }
+      }
+
+      video.addEventListener("timeupdate", () => {
+        updateTimeReadout();
+        if (activeReplay && video.currentTime >= activeReplay.end_s) {
+          const finishedStep = activeReplay.stepId;
+          video.pause();
+          video.currentTime = activeReplay.end_s;
+          clearActiveReplay(false);
+          announce(`Đã phát xong đoạn xem lại của bước ${finishedStep}.`);
+        }
+      });
+
+      video.addEventListener("loadedmetadata", () => {
+        videoError.classList.remove("visible");
+        updateTimeReadout();
+      });
+
+      video.addEventListener("error", () => {
+        if (!activeVideoSrc) return;
+        videoError.classList.add("visible");
+        clearActiveReplay(false);
+        announce("Lỗi: không thể phát tệp video đã nạp.");
+      });
+
+      video.addEventListener("ended", () => {
+        if (activeReplay) {
+          clearActiveReplay(false);
+        }
+      });
+
+      btnRetryVideo.addEventListener("click", () => {
+        videoError.classList.remove("visible");
+        video.load();
+      });
+
+      btnStopInterval.addEventListener("click", () => {
+        clearActiveReplay(true);
+        announce("Đã dừng phát đoạn xem lại.");
+      });
+
+      function setVideoSource(src, badgeId) {
+        videoIdBadge.textContent = badgeId;
+        videoIdBadge.hidden = !badgeId;
+        if (activeVideoSrc !== src) {
+          activeVideoSrc = src;
+          videoError.classList.remove("visible");
+          video.src = src;
+          video.load();
+        }
+      }
+
+      function setUploadError(msg) {
+        if (!msg) {
+          uploadErrorAlert.hidden = true;
+          uploadErrorAlert.textContent = "";
+        } else {
+          uploadErrorAlert.hidden = false;
+          uploadErrorAlert.textContent = msg;
+        }
+      }
+
+      function setProgress(ratio, text) {
+        const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+        analyzeProgressWrap.hidden = false;
+        analyzeProgressFill.style.width = `${pct}%`;
+        analyzeProgressText.textContent = text;
+        analyzeProgressPct.textContent = `${pct}%`;
+      }
+
+      function renderTechDetails(result) {
+        if (!result) {
+          techDetails.hidden = true;
+          segmentsTableBody.innerHTML = "";
+          return;
+        }
+        techDetails.hidden = false;
+        techMetaText.textContent =
+          `Thời lượng: ${result.duration_s}s · Độ phân giải: ${result.resolution} · ` +
+          `Khung hình/Phát hiện: ${result.total_frames}/${result.total_detections} · ` +
+          `Codec: ${result.codec} · Thiết bị: ${result.device}`;
+        btnDownloadCsv.href = result.csv_url;
+
+        segmentsTableBody.innerHTML = "";
+        const segs = Array.isArray(result.segments) ? result.segments : [];
+        segs.forEach((seg) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            `<td>${formatTime(seg.start_s)}</td>` +
+            `<td>${formatTime(seg.end_s)}</td>` +
+            `<td>${seg.action_vi || seg.action}</td>` +
+            `<td>${Number(seg.confidence).toFixed(2)}</td>` +
+            `<td>${seg.quality}</td>`;
+          segmentsTableBody.appendChild(tr);
+        });
+      }
+
+      function showUploadedResult() {
+        if (!uploadedJob || !uploadedJob.result) return;
+        clearActiveReplay(true);
+
+        const res = uploadedJob.result;
+        analysisLayout.hidden = false;
+        sourceCaption.textContent = `Nguồn: ${res.filename}`;
+        setVideoSource(res.video_url, res.video_id);
+        renderTechDetails(res);
+
+        if (!res.score) {
+          renderSummary([]);
+          renderErrorCallout([]);
+          stepsContainer.innerHTML =
+            '<div class="state-box"><p>Không tạo được đoạn hành động hợp lệ từ video này để chấm 6 bước.</p></div>';
+          return;
+        }
+
+        renderSteps(res.score);
+        announce(`Đã hiển thị kết quả phân tích cho video ${res.video_id}.`);
+      }
+
+      function handlePickedFile(file) {
+        if (!file) return;
+        selectedFile = file;
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+        selectedFileName.textContent = `${file.name} (${sizeMb} MB)`;
+        selectedFileHint.textContent = "Bấm \"Phân tích video\" để chạy YOLO11 + MS-TCN và xem kết quả ngay bên dưới.";
+        btnStartAnalyze.disabled = isAnalyzing;
+        setUploadError("");
+      }
+
+      function uploadVideoWithProgress(file, fullClip, confidenceThreshold) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          const url =
+            `/api/analyze?filename=${encodeURIComponent(file.name)}` +
+            `&full_clip=${fullClip ? "true" : "false"}` +
+            `&confidence_threshold=${encodeURIComponent(confidenceThreshold)}`;
+          xhr.open("POST", url, true);
+          xhr.setRequestHeader("Content-Type", "application/octet-stream");
+
+          xhr.upload.onprogress = (evt) => {
+            if (evt.lengthComputable && evt.total > 0) {
+              const frac = evt.loaded / evt.total;
+              setProgress(frac * 0.2, `Đang tải video lên máy chủ (${Math.round(frac * 100)}%)...`);
+            }
+          };
+
+          xhr.onload = () => {
+            let payload = null;
+            try {
+              payload = JSON.parse(xhr.responseText || "{}");
+            } catch (_) {
+              payload = null;
+            }
+            if (xhr.status >= 200 && xhr.status < 300 && payload && payload.job_id) {
+              resolve(payload);
+            } else {
+              reject(new Error((payload && payload.error) || `Lỗi máy chủ (HTTP ${xhr.status}).`));
+            }
+          };
+
+          xhr.onerror = () => {
+            reject(new Error("Không kết nối được tới máy chủ cục bộ. Hãy đảm bảo đang chạy `python app.py`."));
+          };
+
+          xhr.send(file);
+        });
+      }
+
+      async function pollJobUntilDone(jobId) {
+        while (true) {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || `Lỗi kiểm tra tiến độ (HTTP ${res.status}).`);
+          }
+          if (data.status === "error") {
+            throw new Error(data.error || "Phân tích video thất bại.");
+          }
+          const mappedRatio = 0.2 + (Number(data.progress) || 0) * 0.8;
+          setProgress(mappedRatio, data.message || "Đang phân tích video...");
+          if (data.status === "done") {
+            return data;
+          }
+          await new Promise((r) => setTimeout(r, 450));
+        }
+      }
+
+      async function startAnalyzeFlow() {
+        if (!selectedFile || isAnalyzing) return;
+        isAnalyzing = true;
+        btnStartAnalyze.disabled = true;
+        btnPickFile.disabled = true;
+        setUploadError("");
+        setProgress(0.02, "Đang tải video lên máy chủ...");
+
+        try {
+          const created = await uploadVideoWithProgress(selectedFile, chkFullClip.checked, rngConfidence.value);
+          const doneJob = await pollJobUntilDone(created.job_id);
+          uploadedJob = doneJob;
+          setProgress(1, "Hoàn tất phân tích video!");
+          showUploadedResult();
+        } catch (err) {
+          setUploadError(err && err.message ? err.message : "Không thể phân tích video.");
+          analyzeProgressWrap.hidden = true;
+        } finally {
+          isAnalyzing = false;
+          btnStartAnalyze.disabled = !selectedFile;
+          btnPickFile.disabled = false;
+        }
+      }
+
+      btnToggleUpload.addEventListener("click", () => {
+        const willOpen = uploadPanel.hidden;
+        uploadPanel.hidden = !willOpen;
+        btnToggleUpload.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+
+      btnPickFile.addEventListener("click", () => videoFileInput.click());
+      videoFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handlePickedFile(file);
+      });
+
+      uploadDropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        uploadDropzone.classList.add("is-dragover");
+      });
+      uploadDropzone.addEventListener("dragleave", () => {
+        uploadDropzone.classList.remove("is-dragover");
+      });
+      uploadDropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        uploadDropzone.classList.remove("is-dragover");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handlePickedFile(file);
+      });
+
+      btnStartAnalyze.addEventListener("click", startAnalyzeFlow);
+
+      async function rescoreUploadedJob() {
+        if (!uploadedJob || !uploadedJob.job_id || isAnalyzing) return;
+        try {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(uploadedJob.job_id)}/rescore`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              full_clip: chkFullClip.checked,
+              confidence_threshold: Number(rngConfidence.value)
+            })
+          });
+          const data = await res.json();
+          if (res.ok && data.status === "done") {
+            uploadedJob = data;
+            showUploadedResult();
+          }
+        } catch (_) {
+          // Bỏ qua nếu máy chủ không phản hồi.
+        }
+      }
+
+      chkFullClip.addEventListener("change", rescoreUploadedJob);
+
+      rngConfidence.addEventListener("input", () => {
+        lblConfidence.textContent = Number(rngConfidence.value).toFixed(2);
+      });
+
+      rngConfidence.addEventListener("change", () => {
+        lblConfidence.textContent = Number(rngConfidence.value).toFixed(2);
+        rescoreUploadedJob();
+      });
+
+      function renderSummary(steps) {
+        let ok = 0;
+        let err = 0;
+        let warn = 0;
+        steps.forEach((s) => {
+          if (s.status === "Đạt") ok += 1;
+          else if (s.status === "Có lỗi") err += 1;
+          else warn += 1;
+        });
+        statOk.textContent = String(ok);
+        statErr.textContent = String(err);
+        statWarn.textContent = String(warn);
+      }
+
+      function renderErrorCallout(errors) {
+        if (!Array.isArray(errors) || errors.length === 0) {
+          errorCallout.hidden = true;
+          errorCallout.innerHTML = "";
+          return;
+        }
+
+        errorCallout.hidden = false;
+        errorCallout.innerHTML = "";
+
+        errors.forEach((err) => {
+          const wrapper = document.createElement("div");
+          const title = document.createElement("div");
+          title.className = "error-callout-title";
+
+          const codeBadge = document.createElement("span");
+          codeBadge.className = "error-code-badge";
+          codeBadge.textContent = err.code || "LỖI";
+
+          const text = document.createElement("span");
+          const atText =
+            typeof err.confirmed_at_s === "number"
+              ? ` · Xác nhận tại ${formatTime(err.confirmed_at_s)}`
+              : "";
+          text.textContent = `Gắn cờ tại bước ${err.step_id || "—"}${atText}`;
+
+          title.appendChild(codeBadge);
+          title.appendChild(text);
+
+          const desc = document.createElement("div");
+          desc.textContent = err.reason || "";
+
+          wrapper.appendChild(title);
+          if (err.reason) wrapper.appendChild(desc);
+          errorCallout.appendChild(wrapper);
+        });
+      }
+
+      function renderSteps(videoRecord) {
+        const steps = Array.isArray(videoRecord.steps) ? videoRecord.steps : [];
+        const errors = Array.isArray(videoRecord.errors) ? videoRecord.errors : [];
+
+        renderSummary(steps);
+        renderErrorCallout(errors);
+
+        if (steps.length === 0) {
+          stepsContainer.innerHTML = "";
+          const empty = document.createElement("div");
+          empty.className = "state-box";
+          empty.innerHTML = "<p>Không có dữ liệu bước nào cho video này.</p>";
+          stepsContainer.appendChild(empty);
+          return;
+        }
+
+        const errorByStep = new Map();
+        errors.forEach((err) => {
+          if (!err || !err.step_id) return;
+          if (!errorByStep.has(err.step_id)) {
+            errorByStep.set(err.step_id, []);
+          }
+          errorByStep.get(err.step_id).push(err);
+        });
+
+        const list = document.createElement("ol");
+        list.className = "steps-list";
+
+        steps.forEach((step) => {
+          const stepErrors = errorByStep.get(step.step_id) || [];
+          const hasError = step.status === "Có lỗi" || stepErrors.length > 0;
+
+          const li = document.createElement("li");
+          li.className = `step-card${hasError ? " is-error" : ""}`;
+          li.dataset.stepId = step.step_id || "";
+
+          const head = document.createElement("div");
+          head.className = "step-head";
+
+          const titleWrap = document.createElement("div");
+          titleWrap.className = "step-title-wrap";
+
+          const idEl = document.createElement("span");
+          idEl.className = "step-id";
+          idEl.textContent = step.step_id || "—";
+
+          const nameEl = document.createElement("h3");
+          nameEl.className = "step-name";
+          nameEl.textContent = step.name || "Bước chưa đặt tên";
+
+          titleWrap.appendChild(idEl);
+          titleWrap.appendChild(nameEl);
+
+          const badges = document.createElement("div");
+          badges.className = "badges";
+
+          stepErrors.forEach((err) => {
+            if (err.code) {
+              const codeBadge = document.createElement("span");
+              codeBadge.className = "error-code-badge";
+              codeBadge.textContent = err.code;
+              codeBadge.setAttribute("aria-label", `Mã lỗi ${err.code}`);
+              badges.appendChild(codeBadge);
+            }
+          });
+
+          const statusEl = document.createElement("span");
+          statusEl.className = `status-badge ${getStatusClass(step.status)}`;
+          statusEl.textContent = step.status || "Chưa rõ";
+          badges.appendChild(statusEl);
+
+          head.appendChild(titleWrap);
+          head.appendChild(badges);
+          li.appendChild(head);
+
+          const reasonEl = document.createElement("p");
+          reasonEl.className = "step-reason";
+          reasonEl.textContent = step.reason || "Không có ghi chú lý do.";
+          li.appendChild(reasonEl);
+
+          if (stepErrors.length > 0) {
+            const confirmed = stepErrors
+              .filter((e) => typeof e.confirmed_at_s === "number")
+              .map((e) => `${e.code || "Lỗi"} xác nhận tại ${formatTime(e.confirmed_at_s)}`);
+            if (confirmed.length > 0) {
+              const metaEl = document.createElement("p");
+              metaEl.className = "step-error-meta";
+              metaEl.textContent = confirmed.join(" • ");
+              li.appendChild(metaEl);
+            }
+          }
+
+          const replayGroup = document.createElement("div");
+          replayGroup.className = "replay-group";
+
+          const replayLabel = document.createElement("span");
+          replayLabel.className = "replay-label";
+          replayLabel.textContent = "Xem lại:";
+          replayGroup.appendChild(replayLabel);
+
+          const intervals = Array.isArray(step.replay) ? step.replay : [];
+          if (intervals.length === 0) {
+            const none = document.createElement("span");
+            none.className = "replay-empty";
+            none.textContent = "Không có đoạn gợi ý xem lại";
+            replayGroup.appendChild(none);
+          } else {
+            intervals.forEach((seg, idx) => {
+              const start = Number(seg.start_s);
+              const end = Number(seg.end_s);
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "replay-btn";
+              const key = `${step.step_id}:${idx}`;
+              btn.dataset.replayKey = key;
+              btn.setAttribute("aria-pressed", "false");
+              btn.setAttribute(
+                "aria-label",
+                `Phát lại bước ${step.step_id} (${step.name}), đoạn ${idx + 1}, từ ${start.toFixed(1)} giây đến ${end.toFixed(1)} giây`
+              );
+              btn.innerHTML = `<span aria-hidden="true">▶</span> ${formatTime(start)} – ${formatTime(end)}`;
+              btn.addEventListener("click", () => {
+                playInterval(step.step_id, step.name, idx, start, end);
+              });
+              replayGroup.appendChild(btn);
+            });
+          }
+
+          li.appendChild(replayGroup);
+          list.appendChild(li);
+        });
+
+        stepsContainer.innerHTML = "";
+        stepsContainer.appendChild(list);
+        syncReplayButtonStates();
+      }
+    })();
+  </script>
+</body>
+</html>

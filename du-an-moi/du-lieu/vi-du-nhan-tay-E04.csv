@@ -1,0 +1,15 @@
+video_id,start_s,end_s,action,confidence,quality
+P02_E04_T01,0.0,2.5,background,1,ok
+P02_E04_T01,2.5,9.5,rubbing_hands,1,ok
+P02_E04_T01,9.5,22.0,donning_gloves,1,ok
+P02_E04_T01,22.0,24.0,background,1,ok
+P02_E04_T01,24.0,28.5,placing_gauze,1,ok
+P02_E04_T01,28.5,30.5,background,1,ok
+P02_E04_T01,30.5,33.5,wiping_wound,1,ok
+P02_E04_T01,33.5,34.8,disposing_materials,1,ok
+P02_E04_T01,34.8,38.0,placing_gauze,1,ok
+P02_E04_T01,38.0,46.0,taping,1,ok
+P02_E04_T01,46.0,49.5,doffing_gloves,1,ok
+P02_E04_T01,49.5,50.5,disposing_materials,1,ok
+P02_E04_T01,50.5,58.5,rubbing_hands,1,ok
+P02_E04_T01,58.5,60.1,background,1,ok
