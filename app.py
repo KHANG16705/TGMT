@@ -176,11 +176,11 @@ def _load_precomputed_yolo_bundle(
         feat_member, det_member = entry
         with zipfile.ZipFile(resolved_zip, "r") as zf:
             with zf.open(feat_member) as f_feat:
-                raw_feat_df = pd.read_csv(f_feat)
+                raw_feat_df = pd.read_csv(f_feat, encoding="utf-8-sig")
             raw_det_df: pd.DataFrame | None = None
             if det_member is not None:
                 with zf.open(det_member) as f_det:
-                    raw_det_df = pd.read_csv(f_det)
+                    raw_det_df = pd.read_csv(f_det, encoding="utf-8-sig")
     except Exception:
         return None
 

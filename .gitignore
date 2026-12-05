@@ -38,3 +38,6 @@ weights_cache/
 sample_videos/
 Final full 6 video gán nhãn /
 Bản chuẩn  /
+
+# Giữ lại gói đặc trưng YOLO11 dựng sẵn cho 72 video (4.1 MB)
+!models/yolo11/Huy_ban_giao_Manh_72videos.zip
