@@ -338,6 +338,8 @@ def _compute_pause_evidence(
                 return (float(row.start_s), float(row.end_s))
         return None
 
+    rub_open = _first_seg(cham_video.RUB)
+    glove = _first_seg(cham_video.GLOVE)
     wipe = _first_seg(cham_video.WIPE)
     gauze = _first_seg(cham_video.GAUZE)
     discard = _first_seg(cham_video.DISCARD, wipe[1], gauze[0] if gauze else float("inf")) if wipe else None
@@ -349,12 +351,19 @@ def _compute_pause_evidence(
         _first_seg(cham_video.RUB, tape[1]) if tape else None
     )
 
-    candidate_gaps: list[tuple[float, float]] = []
     s3_end = (discard or wipe)[1] if (discard or wipe) else None
-    if s3_end is not None and gauze is not None and gauze[0] - s3_end > pause_threshold_s:
-        candidate_gaps.append((s3_end, gauze[0]))
-    if tape is not None and s6_next is not None and s6_next[0] - tape[1] > pause_threshold_s:
-        candidate_gaps.append((tape[1], s6_next[0]))
+    raw_pairs: list[tuple[float | None, float | None]] = [
+        (rub_open[1] if rub_open else None, glove[0] if glove else None),
+        (glove[1] if glove else None, wipe[0] if wipe else None),
+        (s3_end, gauze[0] if gauze else None),
+        (gauze[1] if gauze else None, tape[0] if tape else None),
+        (tape[1] if tape else None, s6_next[0] if s6_next else None),
+    ]
+    candidate_gaps: list[tuple[float, float]] = [
+        (g_start, g_end)
+        for g_start, g_end in raw_pairs
+        if g_start is not None and g_end is not None and (g_end - g_start) > pause_threshold_s
+    ]
 
     pauses: list[cham_video.Span] = []
     for gap_start, gap_end in candidate_gaps:
@@ -368,50 +377,23 @@ def _compute_pause_evidence(
         if has_intervening:
             continue
 
-        # Kiểm tra độ phủ nền liên tục trong khoảng dừng (> 20s) kèm camera quan sát rõ.
+        # Kiểm tra độ phủ trạng thái background liên tục trong khoảng dừng (> 20s).
         bg_cov = 0.0
-        bg_conf_weighted = 0.0
         for row in segments_df.itertuples(index=False):
             if str(row.action) != "background":
                 continue
             ov_start = max(gap_start, float(row.start_s))
             ov_end = min(gap_end, float(row.end_s))
             if ov_end > ov_start:
-                dur = ov_end - ov_start
-                bg_cov += dur
-                bg_conf_weighted += dur * float(row.confidence)
+                bg_cov += ov_end - ov_start
 
         gap_dur = gap_end - gap_start
         bg_ratio = bg_cov / gap_dur if gap_dur > 0 else 0.0
-        bg_mean_conf = (bg_conf_weighted / bg_cov) if bg_cov > 0 else 0.0
-
         clear_ratio = _compute_clear_ratio(feature_bundle, gap_start, gap_end)
-        if clear_ratio < min_clear_ratio:
+        if clear_ratio < 0.50:
             continue
 
-        idxs = [i for i, t in enumerate(ts) if gap_start <= t <= gap_end]
-        if not idxs:
-            continue
-
-        inactive_ticks = 0
-        for i in idxs:
-            hand_visible = bool(has_bare[i]) or bool(has_glove[i])
-            if not hand_visible:
-                inactive_ticks += 1
-                continue
-            cur = hand_center_by_tick.get(i)
-            prev = hand_center_by_tick.get(i - 1)
-            if cur is not None and prev is not None:
-                dist = ((cur[0] - prev[0]) ** 2 + (cur[1] - prev[1]) ** 2) ** 0.5
-                speed = dist / max(step_s, 1e-3)
-                if speed <= stationary_speed_max:
-                    inactive_ticks += 1
-
-        is_stationary_pause = (inactive_ticks / len(idxs)) >= min_inactive_ratio
-        is_clear_continuous_bg_pause = (
-            clear_ratio >= 0.80 and bg_ratio >= 0.90 and bg_mean_conf >= 0.65
-        )
-        if is_stationary_pause or is_clear_continuous_bg_pause:
+        if bg_ratio >= 0.90:
             pauses.append(
                 cham_video.Span(
                     start=round(gap_start, 3),
@@ -626,13 +608,34 @@ def _score_job_segments(
             )
 
     # --- E03: Bỏ hoàn toàn bước lau vết thương (S3) ---
+    # Nếu placing_gauze hơi yếu (< ngưỡng) nhưng ngay sau đó có dán băng (taping) đáng tin cậy,
+    # vẫn xem đó là bằng chứng đã chuyển sang đặt gạc & cố định gạc để bắt đúng E03 và chấm S5.
+    gauze_corroborated = gauze
+    if gauze_corroborated is None and tape is not None:
+        gauze_corroborated = next(
+            (
+                s
+                for s in spans
+                if s.label == cham_video.GAUZE
+                and s.end <= tape.start + 0.5
+                and (tape.start - s.end) <= 3.0
+            ),
+            None,
+        )
+        if gauze_corroborated is not None:
+            s5_step = steps_by_id.get("S5")
+            if s5_step is not None and s5_step.get("status") == cham_video.UNKNOWN:
+                s5_step["status"] = cham_video.PASS
+                s5_step["reason"] = "Thấy dán băng sau khi đặt gạc."
+                s5_step["replay"] = [gauze_corroborated.replay(), tape.replay()]
+
     s3_step = steps_by_id.get("S3")
     if (
         "E03" not in existing_codes
         and "E04" not in existing_codes
         and s3_step is not None
         and s3_step.get("status") == cham_video.UNKNOWN
-        and gauze is not None
+        and gauze_corroborated is not None
         and wipe is None
     ):
         any_wipe_anywhere = any(s.label == cham_video.WIPE for s in spans)
@@ -643,32 +646,86 @@ def _score_job_segments(
                 "S3",
                 "Đã đặt gạc và không thực hiện thao tác lau trong toàn bài quan sát được.",
                 max_end,
-                [gauze],
+                [gauze_corroborated],
             )
 
-    # --- E08: Dừng quá 20 giây giữa các bước (S3→S4 hoặc S5→S6) ---
-    if "E08" not in existing_codes and pause_spans:
+    # --- S6: Nếu tháo găng và xoa tay cuối bài đều đáng tin cậy, có đoạn bỏ vật tư ngắn kẹp đúng giữa ---
+    s6_step = steps_by_id.get("S6")
+    if (
+        s6_step is not None
+        and s6_step.get("status") == cham_video.UNKNOWN
+        and tape is not None
+        and doff is not None
+        and tape.end <= doff.start + 0.5
+    ):
+        any_cleanup_after_doff = next(
+            (s for s in spans if s.label == cham_video.DISCARD and s.start >= doff.end - 0.5),
+            None,
+        )
+        if any_cleanup_after_doff is not None:
+            final_rub_after = _first_good(cham_video.RUB, any_cleanup_after_doff.end - 0.5)
+            if final_rub_after is not None:
+                s6_step["status"] = cham_video.PASS
+                s6_step["reason"] = "Thấy tháo găng, bỏ vật liệu và xoa tay sau bước cố định gạc."
+                s6_step["replay"] = [
+                    doff.replay(),
+                    any_cleanup_after_doff.replay(),
+                    final_rub_after.replay(),
+                ]
+
+    # --- E08: Ở trạng thái background giữa 2 bước liên tiếp quá 20 giây (S1→S2, S2→S3, S3→S4, S4→S5, S5→S6) ---
+    if "E08" not in existing_codes:
+        rub_open = _first_good(
+            cham_video.RUB,
+            0.0,
+            min(
+                (s.start for s in (glove, wipe, gauze, tape, doff) if s is not None),
+                default=max_end,
+            ),
+        )
         s6_follow = doff or (
             _first_good(cham_video.DISCARD, tape.end) if tape else None
         ) or (
             _first_good(cham_video.RUB, tape.end) if tape else None
         )
-        for prev_span, next_span, step_id, pair_label in [
-            (discard or wipe, gauze, "S4", "S3 và S4"),
+        gauze_anchor = gauze or gauze_corroborated
+        step_pairs = [
+            (rub_open, glove, "S2", "S1 và S2"),
+            (glove, wipe, "S3", "S2 và S3"),
+            (discard or wipe, gauze_anchor, "S4", "S3 và S4"),
+            (gauze_anchor, tape, "S5", "S4 và S5"),
             (tape, s6_follow, "S6", "S5 và S6"),
-        ]:
+        ]
+        for prev_span, next_span, step_id, pair_label in step_pairs:
             if prev_span is None or next_span is None:
                 continue
             gap = next_span.start - prev_span.end
             if gap <= 20.0:
                 continue
+            has_intervening = any(
+                s.label != "background" and s.end > prev_span.end and s.start < next_span.start
+                for s in spans
+            )
+            if has_intervening:
+                continue
+            bg_cov = sum(
+                max(0.0, min(next_span.start, s.end) - max(prev_span.end, s.start))
+                for s in spans
+                if s.label == "background"
+            )
             matched_pause = next(
                 (p for p in pause_spans if p.start <= prev_span.end + 0.5 and p.end >= next_span.start - 0.5),
                 None,
             )
-            if matched_pause is not None:
-                reason = f"Khoảng dừng giữa {pair_label} kéo dài {gap:g} giây, vượt ngưỡng 20 giây."
-                _add_error("E08", step_id, reason, next_span.start, [matched_pause])
+            clear_gap = _clear_ratio_from_evidence(ev_dict, prev_span.end, next_span.start)
+            if matched_pause is not None or (
+                (bg_cov / gap) >= 0.90 and (clear_gap >= 0.50 or not ev_dict.get("timestamps"))
+            ):
+                pause_span = matched_pause or cham_video.Span(
+                    round(prev_span.end, 3), round(next_span.start, 3), "pause", True
+                )
+                reason = f"Khoảng dừng ở trạng thái background giữa {pair_label} kéo dài {gap:.1f} giây, vượt ngưỡng 20 giây."
+                _add_error("E08", step_id, reason, next_span.start, [pause_span])
                 break
 
     # Nếu đã có bước phía trên báo "Có lỗi", các bước phía sau đang "Chưa đủ bằng chứng"

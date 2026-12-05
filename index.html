@@ -474,6 +474,46 @@
       border-radius: var(--radius-lg);
       overflow: hidden;
       box-shadow: var(--shadow-md);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .video-panel.has-error-pause {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.5), 0 0 28px rgba(220, 38, 38, 0.45);
+    }
+
+    .error-pause-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(220, 38, 38, 0.22);
+      border: 1px solid #ef4444;
+      color: #fecaca;
+      font-size: 13px;
+    }
+
+    .error-pause-banner[hidden] {
+      display: none;
+    }
+
+    .error-pause-banner .pulse-dot {
+      background: #ef4444;
+    }
+
+    @keyframes errorFlash {
+      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.75); }
+      70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55); }
+    }
+
+    .step-card.is-error-alert {
+      border-color: #ef4444;
+      background: rgba(220, 38, 38, 0.22);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55);
+      animation: errorFlash 0.8s ease-out;
     }
 
     .video-stage {
@@ -648,6 +688,68 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+    }
+
+    .panel-header-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .mode-toggle {
+      display: inline-flex;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .mode-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .mode-btn:hover {
+      color: var(--text);
+    }
+
+    .mode-btn[aria-pressed="true"] {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    @keyframes stepReveal {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .step-card[hidden] {
+      display: none;
+    }
+
+    .step-card.just-revealed {
+      animation: stepReveal 0.28s ease-out;
+    }
+
+    .step-card.is-current {
+      border-color: rgba(220, 38, 38, 0.7);
+      box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.25);
     }
 
     .panel-header h2 {
@@ -1024,6 +1126,16 @@
             <button type="button" class="action-btn" id="btnStopInterval">Dừng đoạn</button>
           </div>
 
+          <div class="error-pause-banner" id="errorPauseBanner" role="alert" hidden>
+            <div class="interval-banner-text">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span id="errorPauseLabel">Đã phát hiện lỗi quy trình</span>
+            </div>
+            <button type="button" class="primary-btn" id="btnResumeAfterError" style="padding: 5px 12px; font-size: 12px;">
+              Tiếp tục phát
+            </button>
+          </div>
+
           <div class="summary-strip" aria-label="Tóm tắt kết quả các bước">
             <div class="stat-card ok">
               <span class="stat-label">Đạt</span>
@@ -1090,8 +1202,15 @@
       let uploadedJob = null; // { job_id, result, full_clip }
       let isAnalyzing = false;
       let activeVideoSrc = "";
+      let currentScoreRecord = null;
+      let stepTimelineMeta = []; // [{ stepId, revealAt, endAt, step, hasError, errorCodes }]
+      let pausedErrorSteps = new Set();
 
       const analysisLayout = document.getElementById("analysisLayout");
+      const videoPanel = document.querySelector(".video-panel");
+      const errorPauseBanner = document.getElementById("errorPauseBanner");
+      const errorPauseLabel = document.getElementById("errorPauseLabel");
+      const btnResumeAfterError = document.getElementById("btnResumeAfterError");
       const video = document.getElementById("reviewVideo");
       const videoIdBadge = document.getElementById("videoIdBadge");
       const videoError = document.getElementById("videoError");
@@ -1215,6 +1334,7 @@
 
       video.addEventListener("timeupdate", () => {
         updateTimeReadout();
+        syncProgressiveSteps();
         if (activeReplay && video.currentTime >= activeReplay.end_s) {
           const finishedStep = activeReplay.stepId;
           video.pause();
@@ -1224,9 +1344,40 @@
         }
       });
 
+      function clearErrorPauseHighlight() {
+        if (videoPanel) videoPanel.classList.remove("has-error-pause");
+        if (errorPauseBanner) errorPauseBanner.hidden = true;
+        stepsContainer.querySelectorAll(".step-card.is-error-alert").forEach((c) => {
+          c.classList.remove("is-error-alert");
+        });
+      }
+
+      btnResumeAfterError.addEventListener("click", () => {
+        clearErrorPauseHighlight();
+        const p = video.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      });
+
+      video.addEventListener("play", () => {
+        clearErrorPauseHighlight();
+      });
+
+      video.addEventListener("seeked", () => {
+        updateTimeReadout();
+        // Nếu tua lùi về trước mốc lỗi thì cho phép tự dừng lại khi phát tới lỗi đó lần nữa.
+        const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+        stepTimelineMeta.forEach((meta) => {
+          if (cur + 0.3 < meta.revealAt) {
+            pausedErrorSteps.delete(meta.stepId);
+          }
+        });
+        syncProgressiveSteps();
+      });
+
       video.addEventListener("loadedmetadata", () => {
         videoError.classList.remove("visible");
         updateTimeReadout();
+        syncProgressiveSteps();
       });
 
       video.addEventListener("error", () => {
@@ -1240,6 +1391,7 @@
         if (activeReplay) {
           clearActiveReplay(false);
         }
+        syncProgressiveSteps(true);
       });
 
       btnRetryVideo.addEventListener("click", () => {
@@ -1496,14 +1648,166 @@
         });
       }
 
+      function computeStepTimelineMeta(steps, errors) {
+        const errByStep = new Map();
+        (errors || []).forEach((e) => {
+          if (!e || !e.step_id) return;
+          if (!errByStep.has(e.step_id)) errByStep.set(e.step_id, []);
+          errByStep.get(e.step_id).push(e);
+        });
+
+        const duration =
+          (uploadedJob && uploadedJob.result && Number(uploadedJob.result.duration_s)) ||
+          (Number.isFinite(video.duration) ? video.duration : 0);
+
+        const raw = steps.map((step) => {
+          const intervals = Array.isArray(step.replay) ? step.replay : [];
+          const stepErrs = errByStep.get(step.step_id) || [];
+          const errAt = stepErrs
+            .map((e) => Number(e.confirmed_at_s))
+            .filter((v) => Number.isFinite(v));
+
+          let revealAt = null;
+          let endAt = null;
+
+          if (errAt.length > 0) {
+            revealAt = Math.min(...errAt);
+          } else if (intervals.length > 0) {
+            // S4 ([wipe, gauze]) và S5 ([gauze, tape]) khi Đạt thì đoạn của chính bước đó là đoạn cuối.
+            const primary =
+              (step.step_id === "S4" || step.step_id === "S5") &&
+              step.status === "Đạt" &&
+              intervals.length >= 2
+                ? intervals[intervals.length - 1]
+                : intervals[0];
+            const s = Number(primary.start_s);
+            if (Number.isFinite(s)) revealAt = s;
+          }
+
+          if (intervals.length > 0) {
+            const ends = intervals.map((seg) => Number(seg.end_s)).filter((v) => Number.isFinite(v));
+            if (ends.length > 0) endAt = Math.max(...ends);
+          }
+          if (endAt === null && revealAt !== null) endAt = revealAt + 2;
+
+          const errorCodes = stepErrs.map((e) => e.code).filter(Boolean);
+          const hasError = step.status === "Có lỗi" || stepErrs.length > 0;
+          return { stepId: step.step_id, revealAt, endAt, step, hasError, errorCodes };
+        });
+
+        // Điền mốc xuất hiện cho bước không có đoạn replay (lấy theo bước kế tiếp hoặc thời lượng cuối video).
+        for (let i = raw.length - 1; i >= 0; i -= 1) {
+          if (raw[i].revealAt === null) {
+            const nextKnown = raw.slice(i + 1).find((m) => m.revealAt !== null);
+            const prevKnown = raw.slice(0, i).reverse().find((m) => m.endAt !== null);
+            raw[i].revealAt = nextKnown
+              ? nextKnown.revealAt
+              : prevKnown
+                ? prevKnown.endAt
+                : Math.max(0, duration);
+            raw[i].endAt = raw[i].revealAt;
+          }
+        }
+        return raw;
+      }
+
+      function syncProgressiveSteps(forceRevealAll) {
+        if (!currentScoreRecord) return;
+        const allSteps = Array.isArray(currentScoreRecord.steps) ? currentScoreRecord.steps : [];
+        const allErrors = Array.isArray(currentScoreRecord.errors) ? currentScoreRecord.errors : [];
+        const cards = stepsContainer.querySelectorAll(".step-card");
+        const waitBox = document.getElementById("progressiveWaitBox");
+        if (cards.length === 0) return;
+
+        const showAll = Boolean(forceRevealAll) || video.ended;
+        const curTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+
+        const visibleStepIds = new Set();
+        const visibleSteps = [];
+        let activeStepId = null;
+        let newlyHitErrorMeta = null;
+
+        stepTimelineMeta.forEach((meta) => {
+          const isVisible = showAll || (curTime > 0 && curTime + 0.15 >= meta.revealAt);
+          if (isVisible) {
+            visibleStepIds.add(meta.stepId);
+            visibleSteps.push(meta.step);
+            if (
+              !showAll &&
+              !activeReplay &&
+              !video.paused &&
+              meta.hasError &&
+              !pausedErrorSteps.has(meta.stepId)
+            ) {
+              newlyHitErrorMeta = meta;
+            }
+          }
+          if (!showAll && curTime >= meta.revealAt && curTime <= meta.endAt) {
+            activeStepId = meta.stepId;
+          }
+        });
+
+        cards.forEach((card) => {
+          const sid = card.dataset.stepId;
+          const shouldShow = visibleStepIds.has(sid);
+          const wasHidden = card.hidden;
+          card.hidden = !shouldShow;
+          if (shouldShow && wasHidden) {
+            card.classList.remove("just-revealed");
+            void card.offsetWidth;
+            card.classList.add("just-revealed");
+          }
+          card.classList.toggle("is-current", Boolean(activeStepId && sid === activeStepId));
+        });
+
+        if (newlyHitErrorMeta) {
+          pausedErrorSteps.add(newlyHitErrorMeta.stepId);
+          video.pause();
+          if (videoPanel) videoPanel.classList.add("has-error-pause");
+          const codeTag =
+            newlyHitErrorMeta.errorCodes && newlyHitErrorMeta.errorCodes.length > 0
+              ? ` (${newlyHitErrorMeta.errorCodes.join(", ")})`
+              : "";
+          errorPauseLabel.textContent = `Phát hiện lỗi tại ${newlyHitErrorMeta.stepId}${codeTag}: ${newlyHitErrorMeta.step.reason || newlyHitErrorMeta.step.name}`;
+          errorPauseBanner.hidden = false;
+          const errCard = stepsContainer.querySelector(
+            `.step-card[data-step-id="${newlyHitErrorMeta.stepId}"]`
+          );
+          if (errCard) {
+            errCard.classList.remove("is-error-alert");
+            void errCard.offsetWidth;
+            errCard.classList.add("is-error-alert");
+            errCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          announce(`Đã tạm dừng video vì phát hiện lỗi tại bước ${newlyHitErrorMeta.stepId}.`);
+        }
+
+        if (waitBox) {
+          waitBox.hidden = visibleSteps.length > 0;
+        }
+
+        const visibleErrors = showAll
+          ? allErrors
+          : allErrors.filter((err) => {
+              const at = Number(err && err.confirmed_at_s);
+              return visibleStepIds.has(err.step_id) || (Number.isFinite(at) && curTime + 0.15 >= at);
+            });
+
+        renderSummary(visibleSteps);
+        renderErrorCallout(visibleErrors);
+      }
+
       function renderSteps(videoRecord) {
+        currentScoreRecord = videoRecord;
+        pausedErrorSteps = new Set();
+        clearErrorPauseHighlight();
         const steps = Array.isArray(videoRecord.steps) ? videoRecord.steps : [];
         const errors = Array.isArray(videoRecord.errors) ? videoRecord.errors : [];
-
-        renderSummary(steps);
-        renderErrorCallout(errors);
+        stepTimelineMeta = computeStepTimelineMeta(steps, errors);
 
         if (steps.length === 0) {
+          renderSummary([]);
+          renderErrorCallout([]);
           stepsContainer.innerHTML = "";
           const empty = document.createElement("div");
           empty.className = "state-box";
@@ -1629,8 +1933,15 @@
         });
 
         stepsContainer.innerHTML = "";
+        const waitBox = document.createElement("div");
+        waitBox.className = "state-box";
+        waitBox.id = "progressiveWaitBox";
+        waitBox.innerHTML =
+          "<p>Nhấn phát video ở bên trái — từng bước (S1–S6) sẽ tự động hiện dần theo đúng thời điểm diễn ra.</p>";
+        stepsContainer.appendChild(waitBox);
         stepsContainer.appendChild(list);
         syncReplayButtonStates();
+        syncProgressiveSteps();
       }
     })();
   </script>
