@@ -3,32 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Đánh giá quy trình 6 bước — Nạp & Phân tích video</title>
+  <title>QUY TRÌNH SƠ CỨU VẾT THƯƠNG</title>
   <style>
     :root {
-      --bg: #f4f6f9;
-      --surface: #ffffff;
-      --surface-subtle: #f8fafc;
-      --border: #e2e8f0;
-      --border-strong: #cbd5e1;
-      --text: #0f172a;
-      --text-muted: #475569;
-      --text-soft: #64748b;
-      --primary: #1d4ed8;
-      --primary-hover: #1e40af;
-      --primary-soft: #eff6ff;
-      --ok-bg: #ecfdf5;
-      --ok-text: #065f46;
-      --ok-border: #a7f3d0;
-      --warn-bg: #fffbeb;
-      --warn-text: #92400e;
-      --warn-border: #fde68a;
-      --err-bg: #fef2f2;
-      --err-text: #991b1b;
-      --err-border: #fecaca;
-      --err-badge: #dc2626;
-      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07);
+      color-scheme: dark;
+      --bg: #0a0a0c;
+      --surface: #141418;
+      --surface-subtle: #1c1c22;
+      --border: #2a2a33;
+      --border-strong: #3f3f4d;
+      --text: #f5f5f7;
+      --text-muted: #b4b4c0;
+      --text-soft: #8a8a98;
+      --primary: #dc2626;
+      --primary-hover: #b91c1c;
+      --primary-soft: rgba(220, 38, 38, 0.14);
+      --ok-bg: rgba(16, 185, 129, 0.14);
+      --ok-text: #34d399;
+      --ok-border: rgba(16, 185, 129, 0.35);
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-text: #fbbf24;
+      --warn-border: rgba(245, 158, 11, 0.35);
+      --err-bg: rgba(220, 38, 38, 0.18);
+      --err-text: #fca5a5;
+      --err-border: rgba(239, 68, 68, 0.55);
+      --err-badge: #ef4444;
+      --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.6);
       --radius-lg: 14px;
       --radius-md: 10px;
       --radius-sm: 8px;
@@ -71,12 +72,14 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
+      text-align: center;
       gap: 16px;
       background: var(--surface);
       border: 1px solid var(--border);
+      border-top: 3px solid var(--primary);
       border-radius: var(--radius-lg);
-      padding: 16px 20px;
+      padding: 18px 20px;
       box-shadow: var(--shadow-sm);
       margin-bottom: 20px;
     }
@@ -84,6 +87,7 @@
     .title-group {
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: 4px;
     }
 
@@ -99,6 +103,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: center;
       gap: 10px;
     }
 
@@ -122,6 +127,10 @@
       color: var(--text);
     }
 
+    .video-id-pill[hidden] {
+      display: none;
+    }
+
     /* Topbar Actions & Source Toggle */
     .topbar-actions {
       display: flex;
@@ -136,9 +145,9 @@
       justify-content: center;
       padding: 8px 14px;
       border-radius: 999px;
-      border: 1px solid #bfdbfe;
+      border: 1px solid rgba(220, 38, 38, 0.45);
       background: var(--primary-soft);
-      color: var(--primary);
+      color: #fca5a5;
       font-size: 14px;
       font-weight: 600;
       text-decoration: none;
@@ -153,7 +162,7 @@
     }
 
     .analyze-link:focus-visible {
-      outline: 3px solid rgba(29, 78, 216, 0.4);
+      outline: 3px solid rgba(220, 38, 38, 0.45);
       outline-offset: 2px;
     }
 
@@ -230,7 +239,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 12px;
     }
 
@@ -438,13 +447,13 @@
     .source-btn[aria-pressed="true"] {
       background: var(--primary);
       color: #ffffff;
-      box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
     }
 
     .source-btn:focus-visible,
     .replay-btn:focus-visible,
     .action-btn:focus-visible {
-      outline: 3px solid rgba(29, 78, 216, 0.4);
+      outline: 3px solid rgba(220, 38, 38, 0.45);
       outline-offset: 2px;
     }
 
@@ -469,7 +478,7 @@
 
     .video-stage {
       position: relative;
-      background: #0b1120;
+      background: #000000;
       aspect-ratio: 16 / 9;
       display: flex;
       align-items: center;
@@ -547,8 +556,8 @@
       padding: 10px 12px;
       border-radius: var(--radius-md);
       background: var(--primary-soft);
-      border: 1px solid #bfdbfe;
-      color: #1e3a8a;
+      border: 1px solid rgba(220, 38, 38, 0.45);
+      color: #fecaca;
       font-size: 13px;
     }
 
@@ -695,12 +704,12 @@
 
     .step-card.is-error {
       border-color: var(--err-border);
-      box-shadow: 0 2px 10px rgba(220, 38, 38, 0.08);
+      box-shadow: 0 2px 12px rgba(220, 38, 38, 0.22);
     }
 
     .step-card.is-playing {
       border-color: var(--primary);
-      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15);
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.28);
     }
 
     .step-head {
@@ -838,7 +847,7 @@
 
     .replay-btn:hover {
       background: var(--primary-soft);
-      border-color: #93c5fd;
+      border-color: rgba(239, 68, 68, 0.65);
       color: var(--primary-hover);
     }
 
@@ -926,28 +935,16 @@
   <div class="app">
     <header class="topbar">
       <div class="title-group">
-        <span class="eyebrow">Chăm sóc vết thương</span>
         <div class="title-row">
-          <h1>Đánh giá quy trình 6 bước</h1>
+          <h1>QUY TRÌNH SƠ CỨU VẾT THƯƠNG</h1>
           <span class="video-id-pill" id="videoIdBadge" hidden></span>
         </div>
       </div>
-
-      <div class="topbar-actions">
-        <button
-          type="button"
-          class="analyze-link"
-          id="btnToggleUpload"
-          aria-expanded="true"
-        >
-          Nạp video mới
-        </button>
-      </div>
     </header>
 
-    <section class="upload-panel" id="uploadPanel" aria-label="Nạp và phân tích video mới">
+    <section class="upload-panel" id="uploadPanel" aria-label="Upload video để phân tích">
       <div class="upload-header">
-        <h2>Nạp video thực hành để phân tích trực tiếp</h2>
+        <h2>UPLOAD VIDEO ĐỂ PHÂN TÍCH</h2>
         <span class="source-caption">Hỗ trợ .mp4, .mov, .avi, .mkv, .webm · Tối đa 2 GB · Chạy YOLO11 + MS-TCN</span>
       </div>
 
@@ -968,15 +965,6 @@
       </div>
 
       <div class="upload-controls">
-        <label class="checkbox-label">
-          <input type="checkbox" id="chkFullClip" />
-          <span>Video ghi trọn bài thực hành từ đầu đến hết (không bị cắt đầu/đuôi)</span>
-        </label>
-        <label class="threshold-control" for="rngConfidence" title="Hạ ngưỡng để nhận nhiều đoạn hơn; nâng ngưỡng để chấm chặt hơn">
-          <span>Ngưỡng tin cậy:</span>
-          <input type="range" id="rngConfidence" min="0.40" max="0.95" step="0.05" value="0.60" />
-          <span class="threshold-value" id="lblConfidence">0.60</span>
-        </label>
         <button type="button" class="primary-btn" id="btnStartAnalyze" disabled>
           Phân tích video
         </button>
@@ -1112,16 +1100,13 @@
       const intervalBanner = document.getElementById("intervalBanner");
       const intervalBannerLabel = document.getElementById("intervalBannerLabel");
       const btnStopInterval = document.getElementById("btnStopInterval");
-      const btnToggleUpload = document.getElementById("btnToggleUpload");
       const uploadPanel = document.getElementById("uploadPanel");
       const uploadDropzone = document.getElementById("uploadDropzone");
       const videoFileInput = document.getElementById("videoFileInput");
       const btnPickFile = document.getElementById("btnPickFile");
+      const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
       const selectedFileName = document.getElementById("selectedFileName");
       const selectedFileHint = document.getElementById("selectedFileHint");
-      const chkFullClip = document.getElementById("chkFullClip");
-      const rngConfidence = document.getElementById("rngConfidence");
-      const lblConfidence = document.getElementById("lblConfidence");
       const btnStartAnalyze = document.getElementById("btnStartAnalyze");
       const analyzeProgressWrap = document.getElementById("analyzeProgressWrap");
       const analyzeProgressFill = document.getElementById("analyzeProgressFill");
@@ -1422,7 +1407,7 @@
         setProgress(0.02, "Đang tải video lên máy chủ...");
 
         try {
-          const created = await uploadVideoWithProgress(selectedFile, chkFullClip.checked, rngConfidence.value);
+          const created = await uploadVideoWithProgress(selectedFile, false, DEFAULT_CONFIDENCE_THRESHOLD);
           const doneJob = await pollJobUntilDone(created.job_id);
           uploadedJob = doneJob;
           setProgress(1, "Hoàn tất phân tích video!");
@@ -1436,12 +1421,6 @@
           btnPickFile.disabled = false;
         }
       }
-
-      btnToggleUpload.addEventListener("click", () => {
-        const willOpen = uploadPanel.hidden;
-        uploadPanel.hidden = !willOpen;
-        btnToggleUpload.setAttribute("aria-expanded", willOpen ? "true" : "false");
-      });
 
       btnPickFile.addEventListener("click", () => videoFileInput.click());
       videoFileInput.addEventListener("change", (e) => {
@@ -1464,38 +1443,6 @@
       });
 
       btnStartAnalyze.addEventListener("click", startAnalyzeFlow);
-
-      async function rescoreUploadedJob() {
-        if (!uploadedJob || !uploadedJob.job_id || isAnalyzing) return;
-        try {
-          const res = await fetch(`/api/jobs/${encodeURIComponent(uploadedJob.job_id)}/rescore`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              full_clip: chkFullClip.checked,
-              confidence_threshold: Number(rngConfidence.value)
-            })
-          });
-          const data = await res.json();
-          if (res.ok && data.status === "done") {
-            uploadedJob = data;
-            showUploadedResult();
-          }
-        } catch (_) {
-          // Bỏ qua nếu máy chủ không phản hồi.
-        }
-      }
-
-      chkFullClip.addEventListener("change", rescoreUploadedJob);
-
-      rngConfidence.addEventListener("input", () => {
-        lblConfidence.textContent = Number(rngConfidence.value).toFixed(2);
-      });
-
-      rngConfidence.addEventListener("change", () => {
-        lblConfidence.textContent = Number(rngConfidence.value).toFixed(2);
-        rescoreUploadedJob();
-      });
 
       function renderSummary(steps) {
         let ok = 0;

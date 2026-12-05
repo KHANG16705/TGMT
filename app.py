@@ -45,7 +45,7 @@ from segmentation.mstcn_predictor import (
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
-DEFAULT_CONFIDENCE_THRESHOLD = 0.60
+DEFAULT_CONFIDENCE_THRESHOLD = 0.65
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB
 MAX_STORED_JOBS = 6
 
@@ -535,7 +535,8 @@ def _score_job_segments(
     discard = _first_good(cham_video.DISCARD, wipe.end, gauze.start if gauze else max_end) if wipe else None
 
     # --- E01: Bỏ bước vệ sinh tay đầu bài (S1) ---
-    # Bắt đầu mang găng (hoặc xử lý vết thương) khi không hề có đoạn xoa tay nào trước đó và đầu video rõ nét.
+    # Bắt đầu mang găng (hoặc xử lý vết thương) khi không có đoạn xoa tay đáng tin cậy nào trước đó
+    # (các đoạn dự đoán yếu < 4 giây như nhiễu chuyển tiếp trước khi mang găng không chặn E01).
     s1_step = steps_by_id.get("S1")
     first_work_after_s1 = glove or next(
         (s for s in good if s.label in {cham_video.WIPE, cham_video.GAUZE, cham_video.TAPE}),
@@ -547,11 +548,14 @@ def _score_job_segments(
         and s1_step.get("status") == cham_video.UNKNOWN
         and first_work_after_s1 is not None
     ):
-        any_rub_before = any(
-            s.label == cham_video.RUB and s.start < first_work_after_s1.start for s in spans
+        credible_rub_before = any(
+            s.label == cham_video.RUB
+            and s.start < first_work_after_s1.start
+            and (s.reliable or (s.end - s.start) >= 4.0)
+            for s in spans
         )
         clear_start = _clear_ratio_from_evidence(ev_dict, 0.0, first_work_after_s1.end)
-        if not any_rub_before and (clear_start >= 0.70 or full_clip):
+        if not credible_rub_before and (clear_start >= 0.70 or full_clip):
             reason = (
                 "Bắt đầu mang găng khi chưa thực hiện bước vệ sinh tay đầu bài."
                 if glove is not None
