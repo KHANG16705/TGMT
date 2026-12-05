@@ -1,0 +1,115 @@
+{
+  "videos": [
+    {
+      "video_id": "P02_E04_T01",
+      "steps": [
+        {
+          "step_id": "S1",
+          "name": "Vệ sinh tay đầu bài",
+          "status": "Đạt",
+          "reason": "Thấy xoa tay trước khi bắt đầu thao tác tiếp theo.",
+          "replay": [
+            {
+              "start_s": 2.5,
+              "end_s": 9.5
+            }
+          ]
+        },
+        {
+          "step_id": "S2",
+          "name": "Mang găng",
+          "status": "Đạt",
+          "reason": "Thấy thao tác mang găng.",
+          "replay": [
+            {
+              "start_s": 9.5,
+              "end_s": 22.0
+            }
+          ]
+        },
+        {
+          "step_id": "S3",
+          "name": "Lau và bỏ bông",
+          "status": "Chưa đủ bằng chứng",
+          "reason": "Thấy thao tác lau; chưa xác nhận đã bỏ bông đúng thời điểm.",
+          "replay": [
+            {
+              "start_s": 30.5,
+              "end_s": 33.5
+            }
+          ]
+        },
+        {
+          "step_id": "S4",
+          "name": "Đặt gạc",
+          "status": "Có lỗi",
+          "reason": "Đặt gạc trước, sau đó mới lau vết thương.",
+          "replay": [
+            {
+              "start_s": 24.0,
+              "end_s": 28.5
+            },
+            {
+              "start_s": 30.5,
+              "end_s": 33.5
+            }
+          ]
+        },
+        {
+          "step_id": "S5",
+          "name": "Cố định gạc",
+          "status": "Đạt",
+          "reason": "Thấy dán băng sau khi đặt gạc.",
+          "replay": [
+            {
+              "start_s": 24.0,
+              "end_s": 28.5
+            },
+            {
+              "start_s": 38.0,
+              "end_s": 46.0
+            }
+          ]
+        },
+        {
+          "step_id": "S6",
+          "name": "Thu dọn và vệ sinh tay",
+          "status": "Đạt",
+          "reason": "Thấy tháo găng, bỏ vật liệu và xoa tay sau bước cố định gạc.",
+          "replay": [
+            {
+              "start_s": 46.0,
+              "end_s": 49.5
+            },
+            {
+              "start_s": 49.5,
+              "end_s": 50.5
+            },
+            {
+              "start_s": 50.5,
+              "end_s": 58.5
+            }
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "code": "E04",
+          "step_id": "S4",
+          "reason": "Đặt gạc trước, sau đó mới lau vết thương.",
+          "confirmed_at_s": 30.5,
+          "replay": [
+            {
+              "start_s": 24.0,
+              "end_s": 28.5
+            },
+            {
+              "start_s": 30.5,
+              "end_s": 33.5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

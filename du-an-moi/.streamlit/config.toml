@@ -1,0 +1,4 @@
+[server]
+# Nâng giới hạn dung lượng video tải lên từ 200 MB (mặc định) lên 2048 MB (2 GB)
+maxUploadSize = 2048
+maxMessageSize = 2048
