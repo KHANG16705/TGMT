@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import hashlib
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -23,13 +25,19 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 import uuid
+import zipfile
 
+import numpy as np
 import pandas as pd
 
 import cham_video
 from detection.yolo_extractor import (
     DEFAULT_YOLO_WEIGHTS,
+    DETECTION_COLUMNS,
+    FEATURE_COLUMNS,
+    FeatureBundle,
     SUPPORTED_VIDEO_EXTENSIONS,
+    YOLO_CLASSES,
     _sanitize_video_id,
     extract_features,
     load_yolo_model,
@@ -48,13 +56,256 @@ DEFAULT_PORT = 8765
 DEFAULT_CONFIDENCE_THRESHOLD = 0.65
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024  # 2 GB
 MAX_STORED_JOBS = 6
+MAX_FEATURE_CACHE = 16
+DEFAULT_PRECOMPUTED_YOLO_ZIP = PROJECT_ROOT / "models" / "yolo11" / "Huy_ban_giao_Manh_72videos.zip"
 
 _MODEL_LOCK = threading.Lock()
 _CACHED_MODELS: tuple[Any, tuple[str, ...], MSTCNBundle] | None = None
 
+_ZIP_INDEX_LOCK = threading.Lock()
+_ZIP_INDEX_CACHE: dict[tuple[str, float], dict[str, tuple[str, str | None]]] = {}
+
+_FEATURE_CACHE_LOCK = threading.Lock()
+_FEATURE_BUNDLE_CACHE: dict[str, FeatureBundle] = {}
+_FEATURE_CACHE_ORDER: list[str] = []
+
 _JOBS_LOCK = threading.Lock()
 _JOBS: dict[str, dict[str, Any]] = {}
 _JOB_ORDER: list[str] = []
+
+
+def _normalize_video_key(raw_name: str) -> str:
+    """Chuẩn hóa khóa video_id (bỏ đuôi video lặp như .mp4/.mov, không phân biệt hoa thường)."""
+    cleaned = str(raw_name or "").strip()
+    lower = cleaned.lower()
+    changed = True
+    while changed:
+        changed = False
+        for ext in SUPPORTED_VIDEO_EXTENSIONS:
+            if lower.endswith(ext):
+                cleaned = cleaned[: -len(ext)]
+                lower = cleaned.lower()
+                changed = True
+    return lower.strip("._- ")
+
+
+def _resolve_precomputed_yolo_zip() -> Path | None:
+    """Tìm tệp ZIP đặc trưng YOLO11 dựng sẵn (ưu tiên biến môi trường, sau đó các vị trí mặc định)."""
+    env_candidates = [
+        os.environ.get("PRECOMPUTED_YOLO_ZIP"),
+        os.environ.get("YOLO_FEATURES_ZIP"),
+    ]
+    candidates: list[Path] = []
+    for raw in env_candidates:
+        if raw and raw.strip():
+            candidates.append(Path(raw.strip()).expanduser())
+    candidates.extend(
+        [
+            DEFAULT_PRECOMPUTED_YOLO_ZIP,
+            PROJECT_ROOT / "du-lieu" / "Huy_ban_giao_Manh_72videos.zip",
+            PROJECT_ROOT / "Huy_ban_giao_Manh_72videos.zip",
+        ]
+    )
+    for path in candidates:
+        try:
+            if path.is_file():
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def _get_zip_entry_index(zip_path: Path) -> dict[str, tuple[str, str | None]]:
+    """Lập chỉ mục tên thư mục video trong ZIP -> (đường dẫn features.csv, detections.csv)."""
+    stat = zip_path.stat()
+    cache_key = (str(zip_path.resolve()), float(stat.st_mtime))
+    with _ZIP_INDEX_LOCK:
+        cached = _ZIP_INDEX_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+
+    index: dict[str, tuple[str, str | None]] = {}
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = zf.namelist()
+        name_set = set(names)
+        feat_members = sorted(
+            [
+                n
+                for n in names
+                if n.endswith("/features.csv") and not n.startswith("__MACOSX/")
+            ],
+            key=lambda n: (n.count("/"), n),
+        )
+        for feat_member in feat_members:
+            parent_dir = feat_member[: -len("/features.csv")]
+            folder_name = parent_dir.rsplit("/", 1)[-1]
+            key = _normalize_video_key(folder_name)
+            if not key or key in index:
+                continue
+            det_member = f"{parent_dir}/detections.csv"
+            index[key] = (feat_member, det_member if det_member in name_set else None)
+
+    with _ZIP_INDEX_LOCK:
+        _ZIP_INDEX_CACHE.clear()
+        _ZIP_INDEX_CACHE[cache_key] = index
+    return index
+
+
+def _load_precomputed_yolo_bundle(
+    video_id: str,
+    video_meta: dict[str, Any],
+    class_names: tuple[str, ...] | None = None,
+    *,
+    zip_path: Path | None = None,
+) -> FeatureBundle | None:
+    """Đọc đặc trưng YOLO11 dựng sẵn từ ZIP 72 video nếu khớp video_id (bỏ đuôi .mp4, không phân biệt hoa thường)."""
+    resolved_zip = zip_path if zip_path is not None else _resolve_precomputed_yolo_zip()
+    if resolved_zip is None or not resolved_zip.is_file():
+        return None
+
+    target_key = _normalize_video_key(video_id)
+    if not target_key:
+        return None
+
+    try:
+        index = _get_zip_entry_index(resolved_zip)
+        entry = index.get(target_key)
+        if entry is None:
+            return None
+
+        feat_member, det_member = entry
+        with zipfile.ZipFile(resolved_zip, "r") as zf:
+            with zf.open(feat_member) as f_feat:
+                raw_feat_df = pd.read_csv(f_feat)
+            raw_det_df: pd.DataFrame | None = None
+            if det_member is not None:
+                with zf.open(det_member) as f_det:
+                    raw_det_df = pd.read_csv(f_det)
+    except Exception:
+        return None
+
+    if raw_feat_df is None or raw_feat_df.empty:
+        return None
+
+    df = raw_feat_df.rename(
+        columns={
+            "time_sec": "time_s",
+            "source_frame_idx": "source_frame_index",
+            "frame_idx": "source_frame_index",
+        }
+    ).copy()
+
+    if "time_s" not in df.columns:
+        return None
+
+    df["time_s"] = pd.to_numeric(df["time_s"], errors="coerce")
+    df = df.dropna(subset=["time_s"]).sort_values("time_s").reset_index(drop=True)
+    if df.empty:
+        return None
+
+    if "tick_idx" not in df.columns:
+        df["tick_idx"] = np.arange(len(df), dtype=int)
+    if "source_frame_index" not in df.columns:
+        df["source_frame_index"] = df["tick_idx"].astype(int)
+
+    resolved_video_id = _sanitize_video_id(video_id)
+    df["video_id"] = resolved_video_id
+
+    feature_columns = tuple(FEATURE_COLUMNS)
+    for col in feature_columns:
+        if col not in df.columns:
+            df[col] = 0.0
+        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+
+    ordered_cols = ["video_id", "tick_idx", "time_s", "source_frame_index", *feature_columns]
+    features_df = df.loc[:, ordered_cols].copy()
+
+    features_array = features_df.loc[:, list(feature_columns)].to_numpy(dtype=np.float32)
+    timestamps_array = features_df["time_s"].to_numpy(dtype=np.float64)
+    missing_mask = features_array[:, 0] == 0.0
+
+    if len(timestamps_array) > 1:
+        diffs = np.diff(timestamps_array)
+        pos_diffs = diffs[diffs > 0]
+        step_s = float(np.median(pos_diffs)) if len(pos_diffs) > 0 else 0.2
+    else:
+        step_s = 0.2
+    sample_hz = round(1.0 / step_s, 4) if step_s > 0 else 5.0
+    duration_s = round(float(timestamps_array[-1]) + step_s, 3)
+
+    if raw_det_df is not None and not raw_det_df.empty:
+        det_df = raw_det_df.copy()
+        det_df["video_id"] = resolved_video_id
+        for col in DETECTION_COLUMNS:
+            if col not in det_df.columns:
+                det_df[col] = np.nan
+        detections_df = det_df.loc[:, list(DETECTION_COLUMNS)].copy()
+        total_detections = int(len(detections_df))
+    else:
+        detections_df = pd.DataFrame(columns=list(DETECTION_COLUMNS))
+        total_detections = int(round(float(features_array[:, 0].sum())))
+
+    meta_frames = int(video_meta.get("frame_count") or 0)
+    if meta_frames > 0:
+        total_frames = meta_frames
+    else:
+        max_frame_idx = int(pd.to_numeric(features_df["source_frame_index"], errors="coerce").fillna(0).max())
+        total_frames = max(len(timestamps_array), max_frame_idx + 1)
+
+    source_fps = float(video_meta.get("fps") or 0.0)
+    if source_fps <= 0:
+        source_fps = 30.0
+
+    resolved_classes = tuple(class_names) if class_names else tuple(YOLO_CLASSES)
+    return FeatureBundle(
+        video_id=resolved_video_id,
+        features=features_array,
+        feature_columns=feature_columns,
+        timestamps=timestamps_array,
+        missing_mask=missing_mask,
+        fps=float(sample_hz),
+        source_fps=round(source_fps, 4),
+        duration_s=duration_s,
+        class_names=resolved_classes,
+        total_frames=total_frames,
+        total_detections=total_detections,
+        features_df=features_df,
+        detections_df=detections_df,
+        overlay_video_path=None,
+    )
+
+
+def _compute_file_sha256(file_path: Path) -> str:
+    """Tính SHA-256 theo từng khối 1 MB để cache kết quả trích xuất YOLO11 cho video trùng lặp."""
+    hasher = hashlib.sha256()
+    with file_path.open("rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def _get_cached_feature_bundle(file_hash: str) -> FeatureBundle | None:
+    with _FEATURE_CACHE_LOCK:
+        bundle = _FEATURE_BUNDLE_CACHE.get(file_hash)
+        if bundle is not None and file_hash in _FEATURE_CACHE_ORDER:
+            _FEATURE_CACHE_ORDER.remove(file_hash)
+            _FEATURE_CACHE_ORDER.append(file_hash)
+        return bundle
+
+
+def _put_cached_feature_bundle(file_hash: str, bundle: FeatureBundle) -> None:
+    with _FEATURE_CACHE_LOCK:
+        if file_hash in _FEATURE_BUNDLE_CACHE:
+            if file_hash in _FEATURE_CACHE_ORDER:
+                _FEATURE_CACHE_ORDER.remove(file_hash)
+        _FEATURE_BUNDLE_CACHE[file_hash] = bundle
+        _FEATURE_CACHE_ORDER.append(file_hash)
+        while len(_FEATURE_CACHE_ORDER) > MAX_FEATURE_CACHE:
+            evict = _FEATURE_CACHE_ORDER.pop(0)
+            _FEATURE_BUNDLE_CACHE.pop(evict, None)
 
 
 def get_models() -> tuple[Any, tuple[str, ...], MSTCNBundle]:
@@ -781,6 +1032,7 @@ def _serialize_job_public(job: dict[str, Any]) -> dict[str, Any]:
             "resolution": job["resolution"],
             "codec": job["codec"],
             "device": job["device"],
+            "feature_source": job.get("feature_source", "yolo11_live"),
             "preview_transcoded": job["preview_transcoded"],
             "preview_warning": job["preview_warning"],
             "score": job["score"],
@@ -819,13 +1071,27 @@ def _run_analysis_job(job_id: str) -> None:
         _update(0.06, "Đang nạp mô hình YOLO11 và MS-TCN...")
         yolo_model, class_names, mstcn_bundle = get_models()
 
-        feature_bundle = extract_features(
-            input_path,
-            video_id=video_id,
-            model=yolo_model,
-            class_names=class_names,
-            progress_callback=_on_yolo_progress,
-        )
+        file_hash = _compute_file_sha256(input_path)
+        feature_source = "yolo11_live"
+        feature_bundle = _get_cached_feature_bundle(file_hash)
+        if feature_bundle is not None:
+            feature_source = "ram_cache"
+            _update(0.85, "Đã dùng đặc trưng YOLO11 từ bộ nhớ đệm (video trùng tệp)...")
+        else:
+            feature_bundle = _load_precomputed_yolo_bundle(video_id, video_meta, class_names)
+            if feature_bundle is not None:
+                feature_source = "precomputed_zip"
+                _put_cached_feature_bundle(file_hash, feature_bundle)
+                _update(0.85, "Đã nạp đặc trưng YOLO11 trích xuất sẵn (bỏ qua chạy từng khung hình)...")
+            else:
+                feature_bundle = extract_features(
+                    input_path,
+                    video_id=video_id,
+                    model=yolo_model,
+                    class_names=class_names,
+                    progress_callback=_on_yolo_progress,
+                )
+                _put_cached_feature_bundle(file_hash, feature_bundle)
 
         _update(0.88, "Đang phân đoạn hành động bằng MS-TCN...")
         raw_segments_df = predict_segments(
@@ -883,6 +1149,7 @@ def _run_analysis_job(job_id: str) -> None:
                         "resolution": f"{video_meta['width']}x{video_meta['height']}",
                         "codec": video_meta["codec"] or "không rõ",
                         "device": str(mstcn_bundle.device),
+                        "feature_source": feature_source,
                         "base_segments_df": base_segments_df,
                         "yolo_evidence": yolo_evidence,
                         "segments_df": segments_df,
