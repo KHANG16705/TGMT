@@ -891,6 +891,12 @@
       border-color: var(--ok-border);
     }
 
+    .status-progress {
+      background: rgba(148, 163, 184, 0.14);
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.4);
+    }
+
     .status-warn {
       background: var(--warn-bg);
       color: var(--warn-text);
@@ -1271,7 +1277,20 @@
       function getStatusClass(status) {
         if (status === "Đạt") return "status-ok";
         if (status === "Có lỗi") return "status-err";
+        if (status === "Đang thực hiện…") return "status-progress";
         return "status-warn";
+      }
+
+      const STEP_DISPLAY_NAMES = {
+        S1: "Vệ sinh tay",
+        S6: "Vệ sinh tay"
+      };
+
+      function getDisplayStepName(step) {
+        if (step && step.step_id && STEP_DISPLAY_NAMES[step.step_id]) {
+          return STEP_DISPLAY_NAMES[step.step_id];
+        }
+        return (step && step.name) || "Bước chưa đặt tên";
       }
 
       function clearActiveReplay(pauseVideo) {
@@ -1723,7 +1742,8 @@
         const curTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
 
         const visibleStepIds = new Set();
-        const visibleSteps = [];
+        const completedStepsForSummary = [];
+        const stepInProgressMap = new Map();
         let activeStepId = null;
         let newlyHitErrorMeta = null;
 
@@ -1731,7 +1751,15 @@
           const isVisible = showAll || (curTime > 0 && curTime + 0.15 >= meta.revealAt);
           if (isVisible) {
             visibleStepIds.add(meta.stepId);
-            visibleSteps.push(meta.step);
+            const isPassWaitingCompletion =
+              !showAll &&
+              meta.step.status === "Đạt" &&
+              meta.endAt !== null &&
+              curTime + 0.15 < meta.endAt;
+            stepInProgressMap.set(meta.stepId, isPassWaitingCompletion);
+            if (!isPassWaitingCompletion) {
+              completedStepsForSummary.push(meta.step);
+            }
             if (
               !showAll &&
               !activeReplay &&
@@ -1757,6 +1785,18 @@
             void card.offsetWidth;
             card.classList.add("just-revealed");
           }
+          if (shouldShow) {
+            const statusEl = card.querySelector(".status-badge");
+            if (statusEl) {
+              const inProgress = Boolean(stepInProgressMap.get(sid));
+              const finalStatus = card.dataset.finalStatus || "Chưa rõ";
+              const displayStatus = inProgress ? "Đang thực hiện…" : finalStatus;
+              if (statusEl.textContent !== displayStatus) {
+                statusEl.textContent = displayStatus;
+                statusEl.className = `status-badge ${getStatusClass(displayStatus)}`;
+              }
+            }
+          }
           card.classList.toggle("is-current", Boolean(activeStepId && sid === activeStepId));
         });
 
@@ -1768,7 +1808,7 @@
             newlyHitErrorMeta.errorCodes && newlyHitErrorMeta.errorCodes.length > 0
               ? ` (${newlyHitErrorMeta.errorCodes.join(", ")})`
               : "";
-          errorPauseLabel.textContent = `Phát hiện lỗi tại ${newlyHitErrorMeta.stepId}${codeTag}: ${newlyHitErrorMeta.step.reason || newlyHitErrorMeta.step.name}`;
+          errorPauseLabel.textContent = `Phát hiện lỗi tại ${newlyHitErrorMeta.stepId}${codeTag}: ${newlyHitErrorMeta.step.reason || getDisplayStepName(newlyHitErrorMeta.step)}`;
           errorPauseBanner.hidden = false;
           const errCard = stepsContainer.querySelector(
             `.step-card[data-step-id="${newlyHitErrorMeta.stepId}"]`
@@ -1783,7 +1823,7 @@
         }
 
         if (waitBox) {
-          waitBox.hidden = visibleSteps.length > 0;
+          waitBox.hidden = visibleStepIds.size > 0;
         }
 
         const visibleErrors = showAll
@@ -1793,7 +1833,7 @@
               return visibleStepIds.has(err.step_id) || (Number.isFinite(at) && curTime + 0.15 >= at);
             });
 
-        renderSummary(visibleSteps);
+        renderSummary(completedStepsForSummary);
         renderErrorCallout(visibleErrors);
       }
 
@@ -1835,6 +1875,9 @@
           const li = document.createElement("li");
           li.className = `step-card${hasError ? " is-error" : ""}`;
           li.dataset.stepId = step.step_id || "";
+          li.dataset.finalStatus = step.status || "Chưa rõ";
+
+          const displayName = getDisplayStepName(step);
 
           const head = document.createElement("div");
           head.className = "step-head";
@@ -1848,7 +1891,7 @@
 
           const nameEl = document.createElement("h3");
           nameEl.className = "step-name";
-          nameEl.textContent = step.name || "Bước chưa đặt tên";
+          nameEl.textContent = displayName;
 
           titleWrap.appendChild(idEl);
           titleWrap.appendChild(nameEl);
@@ -1918,11 +1961,11 @@
               btn.setAttribute("aria-pressed", "false");
               btn.setAttribute(
                 "aria-label",
-                `Phát lại bước ${step.step_id} (${step.name}), đoạn ${idx + 1}, từ ${start.toFixed(1)} giây đến ${end.toFixed(1)} giây`
+                `Phát lại bước ${step.step_id} (${displayName}), đoạn ${idx + 1}, từ ${start.toFixed(1)} giây đến ${end.toFixed(1)} giây`
               );
               btn.innerHTML = `<span aria-hidden="true">▶</span> ${formatTime(start)} – ${formatTime(end)}`;
               btn.addEventListener("click", () => {
-                playInterval(step.step_id, step.name, idx, start, end);
+                playInterval(step.step_id, displayName, idx, start, end);
               });
               replayGroup.appendChild(btn);
             });
